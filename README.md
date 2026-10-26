@@ -32,6 +32,37 @@ docker compose up -d postgres
 
 `.env.example`을 `.env`로 복사해 로컬 값만 수정할 수 있습니다. `.env`와 비밀값은 Git에 포함되지 않습니다.
 
+## 실행
+
+데이터베이스를 먼저 시작한 뒤 백엔드와 프론트엔드를 각각 실행합니다.
+
+```bash
+docker compose up -d postgres
+./backend/gradlew bootRun --args='--spring.profiles.active=local'
+npm --prefix frontend install
+npm --prefix frontend run dev
+```
+
+Windows에서는 백엔드 실행 시 `gradlew.bat`을 사용합니다. 프론트엔드는 `http://localhost:5173`, 백엔드 헬스 체크는 `http://localhost:8080/actuator/health`에서 확인합니다.
+
+gateway를 로컬에서 확인하려면 `gateway/.dev.vars.example`을 `gateway/.dev.vars`로 복사하고 비밀값을 바꾼 뒤 실행합니다.
+
+```bash
+npm --prefix gateway install
+npm --prefix gateway run dev
+```
+
+## 검사
+
+```bash
+npm --prefix frontend run lint
+npm --prefix frontend run build
+npm --prefix gateway run typecheck
+./backend/gradlew test bootJar
+```
+
+GitHub Actions도 같은 세 영역을 개별 job으로 검사합니다.
+
 ## 다음 단계
 
 1. 핵심 제품 정책을 확정한다.
