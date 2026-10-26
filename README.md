@@ -2,7 +2,7 @@
 
 전화번호를 알고 있는 상대에게 서비스 안에서 텍스트 쪽지를 보내는 웹 서비스입니다.
 
-현재 단계는 공개 베타를 위한 설계이며, 애플리케이션 코드는 아직 생성하지 않았습니다.
+현재 단계는 공개 베타를 위한 실행 기반 구성입니다.
 
 ## 문서
 
@@ -15,6 +15,22 @@
 - Backend: Java 21, Spring Boot, PostgreSQL, Flyway
 - Gateway: Cloudflare Worker
 - Hosting: Cloudflare, Render, Supabase
+
+## 개발 요구사항
+
+- Java 21
+- Node.js 24.22.1 LTS
+- Docker Desktop 또는 PostgreSQL 17
+
+현재 PC의 Java·Node 버전이 다르면 `.nvmrc`와 백엔드 Gradle toolchain 설정을 기준으로 맞춥니다.
+
+## 로컬 데이터베이스
+
+```bash
+docker compose up -d postgres
+```
+
+`.env.example`을 `.env`로 복사해 로컬 값만 수정할 수 있습니다. `.env`와 비밀값은 Git에 포함되지 않습니다.
 
 ## 다음 단계
 

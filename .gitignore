@@ -1,0 +1,31 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# IDE and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Java / Gradle
+.gradle/
+**/build/
+out/
+
+# Node
+**/node_modules/
+**/dist/
+*.tsbuildinfo
+
+# Tests and local tools
+coverage/
+playwright-report/
+test-results/
+.wrangler/
+
+# Logs
+*.log
+
