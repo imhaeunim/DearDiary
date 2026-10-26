@@ -1,0 +1,2 @@
+BACKEND_ORIGIN=http://localhost:8080
+PROXY_SECRET=replace-with-a-local-random-value
