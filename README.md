@@ -26,11 +26,11 @@
 
 ## 로컬 데이터베이스
 
+`.env.example`을 프로젝트 최상위의 `.env`로 복사하고 `POSTGRES_PASSWORD`와 `DB_PASSWORD`를 같은 로컬 비밀번호로 설정합니다. 기존 DB 볼륨이 있다면 기존 비밀번호를 사용해야 합니다. `.env`는 Git에 포함되지 않습니다.
+
 ```bash
 docker compose up -d postgres
 ```
-
-`.env.example`을 `.env`로 복사해 로컬 값만 수정할 수 있습니다. `.env`와 비밀값은 Git에 포함되지 않습니다.
 
 ## 실행
 
@@ -44,6 +44,8 @@ npm --prefix frontend run dev
 ```
 
 Windows에서는 백엔드 실행 시 `gradlew.bat`을 사용합니다. 프론트엔드는 `http://localhost:5173`, 백엔드 헬스 체크는 `http://localhost:8080/actuator/health`에서 확인합니다.
+
+백엔드는 프로젝트 최상위 또는 `backend` 폴더에서 실행할 때 최상위 `.env`를 읽습니다. 운영 환경의 비밀값은 배포 서비스의 환경 변수로 설정합니다. DB 볼륨 생성 후 `.env`의 비밀번호만 바꿔도 기존 DB 비밀번호는 바뀌지 않습니다.
 
 gateway를 로컬에서 확인하려면 `gateway/.dev.vars.example`을 `gateway/.dev.vars`로 복사하고 비밀값을 바꾼 뒤 실행합니다.
 
