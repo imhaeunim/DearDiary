@@ -1,0 +1,158 @@
+CREATE SCHEMA IF NOT EXISTS app;
+
+CREATE TABLE app.users (
+    id uuid PRIMARY KEY,
+    nickname varchar(30) NOT NULL,
+    status varchar(20) NOT NULL DEFAULT 'ACTIVE',
+    role varchar(20) NOT NULL DEFAULT 'USER',
+    accepts_messages boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    suspended_at timestamptz,
+    deleted_at timestamptz,
+    CONSTRAINT ck_users_nickname_not_blank CHECK (btrim(nickname) <> ''),
+    CONSTRAINT ck_users_status CHECK (status IN ('ACTIVE', 'SUSPENDED', 'DELETED')),
+    CONSTRAINT ck_users_role CHECK (role IN ('USER', 'ADMIN')),
+    CONSTRAINT ck_users_status_timestamps CHECK (
+        (status <> 'SUSPENDED' OR suspended_at IS NOT NULL)
+        AND (status <> 'DELETED' OR deleted_at IS NOT NULL)
+    )
+);
+
+CREATE TABLE app.oauth_accounts (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES app.users(id),
+    provider varchar(30) NOT NULL,
+    provider_user_id varchar(255) NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_login_at timestamptz,
+    CONSTRAINT uq_oauth_accounts_provider_identity UNIQUE (provider, provider_user_id),
+    CONSTRAINT uq_oauth_accounts_user_provider UNIQUE (user_id, provider),
+    CONSTRAINT ck_oauth_accounts_provider_not_blank CHECK (btrim(provider) <> ''),
+    CONSTRAINT ck_oauth_accounts_provider_user_id_not_blank CHECK (btrim(provider_user_id) <> '')
+);
+
+CREATE TABLE app.phone_bindings (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES app.users(id),
+    phone_hmac bytea NOT NULL,
+    phone_ciphertext bytea NOT NULL,
+    encryption_key_version smallint NOT NULL,
+    verification_source varchar(30) NOT NULL,
+    verified_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at timestamptz,
+    CONSTRAINT ck_phone_bindings_key_version CHECK (encryption_key_version > 0),
+    CONSTRAINT ck_phone_bindings_verification_source CHECK (
+        verification_source IN ('KAKAO', 'SMS', 'ADMIN')
+    ),
+    CONSTRAINT ck_phone_bindings_revoked_after_verification CHECK (
+        revoked_at IS NULL OR revoked_at >= verified_at
+    )
+);
+
+CREATE UNIQUE INDEX uq_phone_bindings_active_phone
+    ON app.phone_bindings (phone_hmac)
+    WHERE revoked_at IS NULL;
+
+CREATE UNIQUE INDEX uq_phone_bindings_active_user
+    ON app.phone_bindings (user_id)
+    WHERE revoked_at IS NULL;
+
+CREATE INDEX ix_phone_bindings_user_history
+    ON app.phone_bindings (user_id, created_at DESC);
+
+CREATE TABLE app.messages (
+    id uuid PRIMARY KEY,
+    sender_id uuid NOT NULL REFERENCES app.users(id),
+    recipient_id uuid NOT NULL REFERENCES app.users(id),
+    body varchar(1000) NOT NULL,
+    sender_display_name varchar(30) NOT NULL,
+    idempotency_key varchar(100) NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at timestamptz,
+    sender_deleted_at timestamptz,
+    recipient_deleted_at timestamptz,
+    CONSTRAINT uq_messages_sender_idempotency UNIQUE (sender_id, idempotency_key),
+    CONSTRAINT ck_messages_different_users CHECK (sender_id <> recipient_id),
+    CONSTRAINT ck_messages_body_not_blank CHECK (btrim(body) <> ''),
+    CONSTRAINT ck_messages_sender_name_not_blank CHECK (btrim(sender_display_name) <> ''),
+    CONSTRAINT ck_messages_read_after_created CHECK (read_at IS NULL OR read_at >= created_at),
+    CONSTRAINT ck_messages_sender_deleted_after_created CHECK (
+        sender_deleted_at IS NULL OR sender_deleted_at >= created_at
+    ),
+    CONSTRAINT ck_messages_recipient_deleted_after_created CHECK (
+        recipient_deleted_at IS NULL OR recipient_deleted_at >= created_at
+    )
+);
+
+CREATE INDEX ix_messages_recipient_inbox
+    ON app.messages (recipient_id, created_at DESC, id DESC)
+    WHERE recipient_deleted_at IS NULL;
+
+CREATE INDEX ix_messages_sender_outbox
+    ON app.messages (sender_id, created_at DESC, id DESC)
+    WHERE sender_deleted_at IS NULL;
+
+CREATE INDEX ix_messages_recipient_unread
+    ON app.messages (recipient_id, created_at DESC)
+    WHERE recipient_deleted_at IS NULL AND read_at IS NULL;
+
+CREATE TABLE app.blocks (
+    blocker_id uuid NOT NULL REFERENCES app.users(id),
+    blocked_id uuid NOT NULL REFERENCES app.users(id),
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (blocker_id, blocked_id),
+    CONSTRAINT ck_blocks_different_users CHECK (blocker_id <> blocked_id)
+);
+
+CREATE INDEX ix_blocks_blocked_user ON app.blocks (blocked_id);
+
+CREATE TABLE app.reports (
+    id uuid PRIMARY KEY,
+    reporter_id uuid NOT NULL REFERENCES app.users(id),
+    message_id uuid NOT NULL REFERENCES app.messages(id),
+    reason varchar(30) NOT NULL,
+    details varchar(1000),
+    status varchar(20) NOT NULL DEFAULT 'OPEN',
+    resolution_note varchar(1000),
+    assigned_admin_id uuid REFERENCES app.users(id),
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at timestamptz,
+    CONSTRAINT uq_reports_reporter_message UNIQUE (reporter_id, message_id),
+    CONSTRAINT ck_reports_reason CHECK (
+        reason IN ('HARASSMENT', 'SPAM', 'THREAT', 'PERSONAL_INFO', 'OTHER')
+    ),
+    CONSTRAINT ck_reports_status CHECK (status IN ('OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED')),
+    CONSTRAINT ck_reports_details_not_blank CHECK (details IS NULL OR btrim(details) <> ''),
+    CONSTRAINT ck_reports_resolution_note_not_blank CHECK (
+        resolution_note IS NULL OR btrim(resolution_note) <> ''
+    ),
+    CONSTRAINT ck_reports_resolution_state CHECK (
+        (status IN ('RESOLVED', 'DISMISSED') AND resolved_at IS NOT NULL)
+        OR (status IN ('OPEN', 'IN_REVIEW') AND resolved_at IS NULL)
+    )
+);
+
+CREATE INDEX ix_reports_admin_queue
+    ON app.reports (status, created_at ASC, id ASC);
+
+CREATE TABLE app.daily_send_counters (
+    sender_id uuid NOT NULL REFERENCES app.users(id),
+    counter_date date NOT NULL,
+    sent_count integer NOT NULL DEFAULT 0,
+    updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (sender_id, counter_date),
+    CONSTRAINT ck_daily_send_counters_non_negative CHECK (sent_count >= 0)
+);
+
+COMMENT ON COLUMN app.phone_bindings.phone_hmac IS
+    'HMAC of the normalized E.164 phone number; never a plain or unsalted hash';
+COMMENT ON COLUMN app.phone_bindings.phone_ciphertext IS
+    'AEAD ciphertext including nonce and authentication tag; format is application-versioned';
+COMMENT ON COLUMN app.messages.sender_display_name IS
+    'Sender nickname snapshot at send time';
+COMMENT ON COLUMN app.messages.idempotency_key IS
+    'Client request key scoped to sender';
+

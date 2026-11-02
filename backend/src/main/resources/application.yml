@@ -9,10 +9,18 @@ spring:
     password: ${DB_PASSWORD}
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        default_schema: app
     hibernate:
       ddl-auto: validate
+  session:
+    jdbc:
+      initialize-schema: never
+      table-name: app.spring_session
   flyway:
     enabled: true
+    default-schema: app
 
 server:
   forward-headers-strategy: framework
