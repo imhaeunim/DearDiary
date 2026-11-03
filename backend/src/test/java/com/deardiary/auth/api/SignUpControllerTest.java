@@ -1,0 +1,66 @@
+package com.deardiary.auth.api;
+
+import com.deardiary.auth.application.SignUpService;
+import com.deardiary.auth.domain.SignedUpAccount;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class SignUpControllerTest {
+
+	private final SignUpService service = mock(SignUpService.class);
+	private final MockMvc mockMvc = MockMvcBuilders
+		.standaloneSetup(new SignUpController(service))
+		.build();
+
+	@Test
+	void signsUpWithLoginIdPasswordNicknameAndPhone() throws Exception {
+		when(service.signUp(any())).thenReturn(new SignedUpAccount(
+			UUID.fromString("20000000-0000-0000-0000-000000000001"),
+			"user123",
+			"민준",
+			"+821012345678",
+			"USER"
+		));
+
+		mockMvc.perform(post("/api/auth/signup")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{
+				  "loginId": "user123",
+				  "password": "password123",
+				  "nickname": "민준",
+				  "phoneNumber": "010-1234-5678"
+				}
+				"""))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.loginId").value("user123"))
+			.andExpect(jsonPath("$.phoneNumber").value("+821012345678"));
+	}
+
+	@Test
+	void rejectsAnInvalidLoginId() throws Exception {
+		mockMvc.perform(post("/api/auth/signup")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{
+				  "loginId": "a",
+				  "password": "password123",
+				  "nickname": "민준",
+				  "phoneNumber": "010-1234-5678"
+				}
+				"""))
+			.andExpect(status().isBadRequest());
+	}
+}

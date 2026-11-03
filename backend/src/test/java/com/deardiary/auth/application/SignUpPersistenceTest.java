@@ -1,0 +1,39 @@
+package com.deardiary.auth.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.UUID;
+
+import com.deardiary.auth.domain.SignUpCommand;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+@TestPropertySource(properties = {
+	"PHONE_HMAC_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+	"PHONE_ENCRYPTION_KEY=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+})
+class SignUpPersistenceTest {
+	@Autowired
+	private SignUpService signUpService;
+	@Autowired
+	private JdbcClient jdbc;
+
+	@Test
+	void persistsTheThreeAccountRecordsInOneTransaction() {
+		String loginId = "test" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+		var account = signUpService.signUp(new SignUpCommand(loginId, "password123", "테스트", "01055559999"));
+		Integer count = jdbc.sql("""
+			SELECT count(*) FROM app.users u
+			JOIN app.password_credentials c ON c.user_id = u.id
+			JOIN app.phone_bindings p ON p.user_id = u.id
+			WHERE u.id = :id AND c.login_id = :loginId AND p.verification_source = 'UNVERIFIED'
+			""").param("id", account.id()).param("loginId", loginId).query(Integer.class).single();
+		assertThat(count).isEqualTo(1);
+	}
+}
