@@ -17,7 +17,7 @@ public class SecurityConfig {
 	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 		http.authorizeHttpRequests(authorize -> authorize
 			.requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
-			.requestMatchers("/api/auth/signup").permitAll()
+			.requestMatchers("/api/auth/signup", "/api/auth/login", "/api/csrf").permitAll()
 			.anyRequest().authenticated())
 			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/signup"))
 			.exceptionHandling(exceptions -> exceptions

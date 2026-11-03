@@ -24,4 +24,8 @@ public class PasswordCredentialEntity {
 		this.loginId = loginId;
 		this.passwordHash = passwordHash;
 	}
+
+	public UUID userId() { return userId; }
+
+	public String passwordHash() { return passwordHash; }
 }
