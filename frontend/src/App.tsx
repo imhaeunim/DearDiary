@@ -1,38 +1,100 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import './App.css'
 
-function PlaceholderPage({ title, description }: { title: string; description: string }) {
-  return (
-    <section className="panel">
-      <p className="eyebrow">DearDiary</p>
-      <h1>{title}</h1>
-      <p>{description}</p>
-    </section>
-  )
+type Account = { id: string; nickname: string; publicId: string | null }
+type Message = { id: string; body: string; senderDisplayName: string; anonymous: boolean; createdAt: string; readAt?: string | null }
+type Page = { items: Message[]; nextCursor: string | null }
+type Block = { blockId: string; mode: 'ANONYMOUS' | 'ALL'; messageId: string | null }
+class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status } }
+
+async function api<T>(path: string, options: { method?: string; body?: unknown; key?: string } = {}): Promise<T> {
+  const method = options.method ?? 'GET'; const headers: Record<string, string> = {}
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (options.key) headers['Idempotency-Key'] = options.key
+  if (!['GET', 'HEAD'].includes(method) && path !== '/api/auth/signup') {
+    const response = await fetch('/api/csrf', { credentials: 'same-origin' })
+    if (!response.ok) throw new ApiError(response.status, '요청을 준비하지 못했어요. 다시 시도해 주세요.')
+    const csrf: { headerName: string; token: string } = await response.json(); headers[csrf.headerName] = csrf.token
+  }
+  const response = await fetch(path, { method, headers, credentials: 'same-origin', body: options.body === undefined ? undefined : JSON.stringify(options.body) })
+  if (!response.ok) {
+    const messages: Record<number, string> = { 400: '입력 내용을 다시 확인해 주세요.', 401: '로그인이 필요하거나 아이디 또는 비밀번호가 올바르지 않아요.', 403: '요청 권한이 없어요. 다시 로그인해 주세요.', 404: '찾을 수 없거나 이용할 수 없는 항목이에요.', 409: '이미 사용 중이거나 이전 요청과 충돌했어요.', 429: '오늘 보낼 수 있는 쪽지 30개를 모두 사용했어요.' }
+    throw new ApiError(response.status, messages[response.status] ?? '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  }
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+function errorMessage(error: unknown) { return error instanceof Error ? error.message : '연결하지 못했어요. 잠시 후 다시 시도해 주세요.' }
+function date(value: string) { return new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(value)) }
+function Icon({ name, size = 19 }: { name: string; size?: number }) {
+  const paths: Record<string, ReactNode> = { home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></>, inbox: <><path d="M4 4h16l2 11v5H2v-5z"/><path d="M2 15h6l2 3h4l2-3h6"/></>, sent: <><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></>, write: <><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></>, user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>, shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>, arrow: <path d="M5 12h14M13 6l6 6-6 6"/> }
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+}
+function Notice({ children }: { children: ReactNode }) { return <div className="notice" role="alert">{children}</div> }
+function Brand() { return <NavLink className="brand" to="/"><span className="brand-mark">d<span>.</span></span><span>Dear Diary<small>마음을 전하는 작은 공간</small></span></NavLink> }
+
+function Auth({ onLogin }: { onLogin: () => Promise<void> }) {
+  const [signup, setSignup] = useState(false); const [error, setError] = useState(''); const [success, setSuccess] = useState(''); const [busy, setBusy] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(''); setSuccess(''); setBusy(true)
+    const form = new FormData(event.currentTarget); const loginId = String(form.get('loginId')); const password = String(form.get('password'))
+    try { if (signup) { await api('/api/auth/signup', { method: 'POST', body: { loginId, password, nickname: form.get('nickname'), phoneNumber: form.get('phoneNumber') } }); setSignup(false); setSuccess('가입이 완료되었어요. 로그인해 주세요.') } else { await api('/api/auth/login', { method: 'POST', body: { loginId, password } }); await onLogin() } } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
+  }
+  return <div className="auth-page"><header className="auth-header"><Brand/><span>당신의 마음을 담아</span></header><div className="auth-layout"><div className="auth-story"><div className="small-label"><span/> A LETTER FOR YOU</div><h1>말하지 못한 마음을,<br/><em>한 통의 쪽지로.</em></h1><p>가까운 누군가에게도, 오래 마음에 담아둔 이야기에도.<br/>천천히, 당신의 진심을 전해 보세요.</p><div className="envelope"><div className="letter-paper"><span>Dear you,</span><i/><i/><i/><strong>with love,</strong></div><div className="envelope-fold"/><div className="seal">♥</div></div><span className="story-foot">SOME WORDS ARE WORTH KEEPING.</span></div><section className="auth-card"><div className="card-top"><span className="eyebrow">WELCOME TO DEAR DIARY</span><h2>{signup ? '처음 만나는 우리' : '다시 만나 반가워요'}</h2><p>{signup ? '마음을 나눌 준비를 시작해요.' : '로그인하고 도착한 마음을 확인해 보세요.'}</p></div><form onSubmit={submit} className="form-stack" key={signup ? 'signup' : 'login'}><label>아이디<input name="loginId" required minLength={4} maxLength={30} placeholder="아이디를 입력해 주세요" autoComplete="username"/></label><label>비밀번호<input name="password" required minLength={8} maxLength={64} type="password" placeholder="비밀번호를 입력해 주세요" autoComplete={signup ? 'new-password' : 'current-password'}/></label>{signup && <><label>닉네임<input name="nickname" required maxLength={30} placeholder="사용할 닉네임을 입력해 주세요"/></label><label>휴대폰 번호<input name="phoneNumber" required type="tel" placeholder="010-0000-0000"/></label><p className="hint">현재는 테스트 가입 단계이며 휴대폰 인증은 준비 중이에요.</p></>}{error && <Notice>{error}</Notice>}{success && <p className="success">{success}</p>}<button className="primary full" disabled={busy}>{busy ? '잠시만 기다려 주세요' : signup ? '가입하기' : '로그인'} <Icon name="arrow" size={16}/></button></form><div className="auth-switch">{signup ? '이미 계정이 있나요?' : '아직 계정이 없나요?'} <button className="text-button" onClick={() => { setSignup(!signup); setError(''); setSuccess('') }}>{signup ? '로그인' : '회원가입'}</button></div></section></div><footer className="auth-footer">© DEAR DIARY <span>소중한 마음이 머무는 곳</span></footer></div>
 }
 
+function Shell({ account, children }: { account: Account; children: ReactNode }) {
+  const links = [{ to: '/', icon: 'home', text: '홈' }, { to: '/inbox', icon: 'inbox', text: '받은 쪽지' }, { to: '/outbox', icon: 'sent', text: '보낸 쪽지' }, { to: '/write', icon: 'write', text: '쪽지 쓰기' }, { to: '/profile', icon: 'user', text: '내 프로필' }, { to: '/blocks', icon: 'shield', text: '차단 관리' }]
+  return <div className="workspace"><aside className="sidebar"><Brand/><div className="side-heading">MY SPACE</div><nav className="side-nav">{links.map(link => <NavLink key={link.to} to={link.to} end={link.to === '/'}><Icon name={link.icon}/><span>{link.text}</span></NavLink>)}</nav><div className="side-note"><span>✳</span><p>오늘도 당신의 마음이<br/><b>다정하게 닿기를.</b></p></div><div className="side-user"><div className="avatar">{account.nickname.slice(0, 1)}</div><div><strong>{account.nickname}</strong><small>나의 공간</small></div></div></aside><div className="main-shell"><header className="topbar"><span>당신의 하루에 마음 한 조각</span><div><span className="top-dot"/> {account.nickname}님의 다이어리</div></header><main className="main-content">{children}</main><footer className="main-footer">© DEAR DIARY <span>마음이 머무는 작은 공간</span></footer></div><nav className="mobile-nav">{links.map(link => <NavLink key={link.to} to={link.to} end={link.to === '/'}><Icon name={link.icon} size={20}/><span>{link.text}</span></NavLink>)}</nav></div>
+}
+function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: ReactNode }) { return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}<span className="heading-dot">.</span></h1><p>{subtitle}</p></div>{action}</div> }
+function Empty({ title, description }: { title: string; description: string }) { return <div className="empty"><div className="empty-icon">✉</div><strong>{title}</strong><p>{description}</p></div> }
+
+function Home({ account }: { account: Account }) {
+  const [items, setItems] = useState<Message[]>([]); const [error, setError] = useState(''); const [loading, setLoading] = useState(true)
+  useEffect(() => { api<Page>('/api/messages/inbox').then(page => setItems(page.items.slice(0, 3))).catch(err => setError(errorMessage(err))).finally(() => setLoading(false)) }, [])
+  return <><div className="home-intro"><div><div className="eyebrow">A LITTLE SPACE FOR YOUR HEART</div><h1>안녕하세요, <em>{account.nickname}</em>님<span className="heading-dot">.</span></h1><p>오늘은 어떤 마음을 전하고 싶으신가요?</p><NavLink className="primary" to="/write">쪽지 쓰러 가기 <Icon name="arrow" size={16}/></NavLink></div><div className="hero-art"><span className="art-sun">✳</span><div className="art-sheet"><div>Dear,</div><i/><i/><i/><small>당신에게 닿기를</small></div><div className="art-envelope"/><div className="art-heart">♥</div></div></div><div className="section-title"><div><span className="eyebrow">A NOTE FOR YOU</span><h2>최근 도착한 마음</h2><p>나에게 도착한 소중한 쪽지들이에요.</p></div><NavLink className="more-link" to="/inbox">모두 보기 <Icon name="arrow" size={16}/></NavLink></div>{error && <Notice>{error}</Notice>}<div className="recent-grid">{items.length ? items.map((item, index) => <NavLink className="recent-card" key={item.id} to={`/inbox/${item.id}`}><div className="card-meta"><span>LETTER 0{index + 1}</span><span>{date(item.createdAt)}</span></div><p>{item.body}</p><div className="recent-from"><span className="mini-avatar">{item.senderDisplayName.slice(0, 1)}</span><span>From. <b>{item.senderDisplayName}</b></span><Icon name="arrow" size={16}/></div></NavLink>) : !loading && !error && <div className="empty-wide"><Empty title="아직 도착한 쪽지가 없어요" description="소중한 사람에게 먼저 마음을 전해보세요."/></div>}</div><div className="home-bottom"><div><span className="flower">✿</span><p>작은 안부 하나가<br/><b>누군가의 하루를 바꿔요.</b></p></div><NavLink to="/write">마음 전하기 ↗</NavLink></div></>
+}
+
+function MessageList({ type }: { type: 'inbox' | 'sent' }) {
+  const [page, setPage] = useState<Page | null>(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(true)
+  const load = useCallback(async (cursor?: string) => { try { const data = await api<Page>(`/api/messages/${type}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`); setError(''); setPage(old => cursor && old ? { ...data, items: [...old.items, ...data.items] } : data) } catch (err) { setError(errorMessage(err)) } finally { setLoading(false) } }, [type])
+  useEffect(() => { api<Page>(`/api/messages/${type}`).then(setPage).catch(err => setError(errorMessage(err))).finally(() => setLoading(false)) }, [type])
+  const inbox = type === 'inbox'
+  async function remove(id: string) { if (!window.confirm('내 쪽지함에서 이 쪽지를 삭제할까요?')) return; try { await api(`/api/messages/${id}`, { method: 'DELETE' }); setPage(old => old && { ...old, items: old.items.filter(item => item.id !== id) }) } catch (err) { setError(errorMessage(err)) } }
+  return <><PageHeader eyebrow={inbox ? 'LETTERS TO YOU' : 'LETTERS FROM YOU'} title={inbox ? '받은 쪽지' : '보낸 쪽지'} subtitle={inbox ? '당신에게 도착한 마음을 확인해 보세요.' : '당신이 전한 마음을 모아두었어요.'} action={<NavLink className="outline" to="/write"><Icon name="write" size={17}/> 쪽지 쓰기</NavLink>}/><div className="list-toolbar"><span>내 쪽지함 <b>{page?.items.length ?? 0}</b></span><span>최신순</span></div>{error && <Notice>{error}</Notice>}{loading ? <div className="empty">쪽지를 불러오는 중이에요.</div> : !page?.items.length ? <Empty title={inbox ? '아직 받은 쪽지가 없어요' : '아직 보낸 쪽지가 없어요'} description={inbox ? '도착한 마음은 이곳에서 확인할 수 있어요.' : '누군가에게 먼저 마음을 전해 보세요.'}/> : <div className="message-list">{page.items.map(item => <article key={item.id} className="message-row"><div className="message-symbol">{inbox && !item.readAt ? '✦' : '✉'}</div><div className="message-content">{inbox ? <NavLink to={`/inbox/${item.id}`}><div className="row-label">{item.senderDisplayName} {item.anonymous && <span className="pill">익명</span>}</div><p>{item.body}</p></NavLink> : <><div className="row-label">{item.anonymous ? `익명 · ${item.senderDisplayName}` : '닉네임으로 보냄'}</div><p>{item.body}</p></>}</div><div className="row-end"><time>{date(item.createdAt)}</time><button onClick={() => void remove(item.id)} className="subtle-button" aria-label="쪽지 삭제">삭제</button></div></article>)}</div>}{page?.nextCursor && <button className="outline load-more" onClick={() => void load(page.nextCursor!)}>더 보기</button>}{!inbox && <p className="page-footnote">보낸 쪽지에는 상대방 정보가 표시되지 않아요.</p>}</>
+}
+
+function Compose({ replyId }: { replyId?: string }) {
+  const navigate = useNavigate(); const [target, setTarget] = useState<'phone' | 'publicId'>('phone'); const [anonymous, setAnonymous] = useState(true); const [body, setBody] = useState(''); const [name, setName] = useState(''); const [recipient, setRecipient] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [success, setSuccess] = useState(''); const request = useRef({ payload: '', key: '' })
+  async function submit(event: FormEvent) { event.preventDefault(); setError(''); setSuccess(''); setBusy(true); try { const payload = { body, anonymous, ...(anonymous && name.trim() ? { senderName: name.trim() } : {}), ...(!replyId ? (target === 'phone' ? { recipientPhone: recipient } : { recipientPublicId: recipient }) : {}) }; const serialized = JSON.stringify(payload); if (request.current.payload !== serialized) request.current = { payload: serialized, key: crypto.randomUUID() }; await api(replyId ? `/api/messages/${replyId}/replies` : '/api/messages', { method: 'POST', body: payload, key: request.current.key }); setBody(''); setName(''); request.current = { payload: '', key: '' }; if (replyId) setSuccess('답장을 보냈어요.'); else navigate('/outbox') } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) } }
+  return <form className="compose-card" onSubmit={submit}>{!replyId && <><div className="form-section-title"><span>01</span><div><h3>누구에게 보낼까요?</h3><p>전화번호 또는 공개 아이디를 입력해 주세요.</p></div></div><div className="segmented"><button type="button" className={target === 'phone' ? 'selected' : ''} onClick={() => { setTarget('phone'); setRecipient('') }}>전화번호</button><button type="button" className={target === 'publicId' ? 'selected' : ''} onClick={() => { setTarget('publicId'); setRecipient('') }}>공개 아이디</button></div><label className="field-label">{target === 'phone' ? '받는 사람의 전화번호' : '받는 사람의 공개 아이디'}<input value={recipient} onChange={e => setRecipient(e.target.value)} required placeholder={target === 'phone' ? '010-0000-0000' : '공개 아이디를 입력해 주세요'}/></label></>}<div className="form-section-title spaced"><span>{replyId ? '01' : '02'}</span><div><h3>어떤 이름으로 보낼까요?</h3><p>이름을 공개하지 않고 마음을 전할 수도 있어요.</p></div></div><div className="choice-grid"><button type="button" onClick={() => setAnonymous(true)} className={`choice ${anonymous ? 'chosen' : ''}`}><span className="choice-icon">✳</span><span><b>익명으로</b><small>자유로운 이름으로 전하기</small></span><i/></button><button type="button" onClick={() => setAnonymous(false)} className={`choice ${!anonymous ? 'chosen' : ''}`}><span className="choice-icon">♡</span><span><b>닉네임으로</b><small>내 닉네임으로 전하기</small></span><i/></button></div>{anonymous && <label className="field-label">보내는 이름 <span className="optional">선택</span><input value={name} maxLength={30} onChange={e => setName(e.target.value)} placeholder="비워두면 ‘익명’으로 전달돼요"/></label>}<div className="form-section-title spaced"><span>{replyId ? '02' : '03'}</span><div><h3>마음을 적어주세요</h3><p>당신의 진심을 한 글자씩 담아보세요.</p></div></div><div className="textarea-wrap"><textarea value={body} onChange={e => setBody(e.target.value)} required maxLength={1000} placeholder="안녕하세요. 전하고 싶은 마음을 적어주세요."/><span>{body.length} / 1,000</span></div>{error && <Notice>{error}</Notice>}{success && <p className="success">{success}</p>}<div className="compose-actions"><span>하루에 쪽지와 답장을 합쳐 30개까지 보낼 수 있어요.</span><button className="primary" disabled={busy || !body.trim()}>{busy ? '보내는 중' : replyId ? '답장 보내기' : '쪽지 보내기'} <Icon name="arrow" size={16}/></button></div></form>
+}
+function Write() { return <><PageHeader eyebrow="WRITE A LETTER" title="쪽지 쓰기" subtitle="당신의 마음이 소중한 누군가에게 닿기를 바라요."/><Compose/></> }
+function Detail() {
+  const { id } = useParams(); const navigate = useNavigate(); const [message, setMessage] = useState<Message | null>(null); const [error, setError] = useState(''); const [reply, setReply] = useState(false); const [block, setBlock] = useState(false)
+  useEffect(() => { if (!id) return; api<Message>(`/api/messages/${id}/read`, { method: 'PATCH' }).then(setMessage).catch(err => setError(errorMessage(err))) }, [id])
+  async function setBlockMode(mode: 'ANONYMOUS' | 'ALL') { if (!id) return; try { await api(`/api/messages/${id}/block`, { method: 'PUT', body: { mode } }); setBlock(false); window.alert('차단 설정을 저장했어요.') } catch (err) { setError(errorMessage(err)) } }
+  async function remove() { if (!id || !window.confirm('내 쪽지함에서 이 쪽지를 삭제할까요?')) return; try { await api(`/api/messages/${id}`, { method: 'DELETE' }); navigate('/inbox') } catch (err) { setError(errorMessage(err)) } }
+  return <><button className="back-link" onClick={() => navigate('/inbox')}>← 받은 쪽지함으로</button>{error && <Notice>{error}</Notice>}{message && <><div className="letter-detail"><div className="detail-top"><span className="eyebrow">A LETTER FOR YOU</span><time>{date(message.createdAt)}</time></div><div className="detail-from"><span className="avatar">{message.senderDisplayName.slice(0, 1)}</span><div><small>보낸 사람</small><strong>{message.senderDisplayName} {message.anonymous && <span className="pill">익명</span>}</strong></div></div><div className="detail-body">{message.body}</div><div className="detail-actions"><button className="text-button" onClick={() => setBlock(!block)}>차단하기</button><button className="text-button" onClick={() => void remove()}>삭제하기</button><button className="primary" onClick={() => setReply(!reply)}><Icon name="write" size={16}/> 답장하기</button></div>{block && <div className="block-panel"><p>어떤 쪽지를 차단할까요?</p><button className="outline" onClick={() => void setBlockMode('ANONYMOUS')}>익명만 차단</button><button className="outline" onClick={() => void setBlockMode('ALL')}>모두 차단</button><small>모두 차단하면 익명과 닉네임 쪽지가 모두 차단돼요.</small></div>}</div>{reply && <div className="reply-section"><div className="section-title"><div><span className="eyebrow">WRITE BACK</span><h2>답장 보내기</h2><p>상대방의 정보를 몰라도 답장을 보낼 수 있어요.</p></div></div><Compose replyId={message.id}/></div>}</>}</>
+}
+function Profile({ account, onRefresh }: { account: Account; onRefresh: () => Promise<void> }) {
+  const [value, setValue] = useState(account.publicId ?? ''); const [error, setError] = useState(''); const [success, setSuccess] = useState(''); const [busy, setBusy] = useState(false)
+  async function submit(event: FormEvent) { event.preventDefault(); setError(''); setSuccess(''); setBusy(true); try { await api('/api/me/public-id', { method: 'PUT', body: { publicId: value } }); await onRefresh(); setSuccess('공개 아이디를 저장했어요.') } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) } }
+  return <><PageHeader eyebrow="MY LITTLE SPACE" title="내 프로필" subtitle="나를 표현하고, 마음을 받을 주소를 만들어 보세요."/><div className="profile-card"><div className="profile-banner"><span>✳</span><div className="profile-avatar">{account.nickname.slice(0, 1)}</div></div><div className="profile-content"><h2>{account.nickname}</h2><p>{account.publicId ? `@${account.publicId}` : '아직 공개 아이디를 설정하지 않았어요.'}</p>{account.publicId && <button className="text-button" onClick={() => void navigator.clipboard.writeText(account.publicId!).then(() => setSuccess('공개 아이디를 복사했어요.')).catch(() => setError('복사하지 못했어요. 아이디를 직접 선택해 복사해 주세요.'))}>공개 아이디 복사</button>}<hr/><form onSubmit={submit} className="form-stack"><label>공개 아이디<input value={value} onChange={e => setValue(e.target.value)} required minLength={4} maxLength={30} placeholder="나만의 공개 아이디"/></label><p className="hint">영문, 숫자, 점, 밑줄, 하이픈을 사용해 4~30자로 설정해요. 아이디를 변경하면 이전 아이디는 다른 사람이 사용할 수 있어요.</p>{error && <Notice>{error}</Notice>}{success && <p className="success">{success}</p>}<button className="primary" disabled={busy}>저장하기 <Icon name="arrow" size={16}/></button></form></div></div></>
+}
+function Blocks() {
+  const [blocks, setBlocks] = useState<Block[]>([]); const [error, setError] = useState(''); const [loading, setLoading] = useState(true)
+  useEffect(() => { api<Block[]>('/api/blocks').then(setBlocks).catch(err => setError(errorMessage(err))).finally(() => setLoading(false)) }, [])
+  async function remove(id: string) { if (!window.confirm('이 차단을 해제할까요?')) return; try { await api(`/api/blocks/${id}`, { method: 'DELETE' }); setBlocks(old => old.filter(item => item.blockId !== id)) } catch (err) { setError(errorMessage(err)) } }
+  return <><PageHeader eyebrow="YOUR COMFORT MATTERS" title="차단 관리" subtitle="나를 위한 편안한 공간을 만들어 보세요."/>{error && <Notice>{error}</Notice>}{loading ? <div className="empty">불러오는 중이에요.</div> : !blocks.length ? <Empty title="차단한 쪽지가 없어요" description="받은 쪽지의 상세 화면에서 차단할 수 있어요."/> : <div className="message-list">{blocks.map(item => <article className="message-row" key={item.blockId}><div className="message-symbol"><Icon name="shield"/></div><div className="message-content"><div className="row-label">{item.mode === 'ALL' ? '익명과 닉네임 모두 차단' : '익명만 차단'}</div><p>{item.messageId ? `쪽지 ${item.messageId.slice(0, 8)}…에서 설정` : '차단된 사용자'}</p></div><button className="outline" onClick={() => void remove(item.blockId)}>차단 해제</button></article>)}</div>}</>
+}
 function App() {
-  return (
-    <div className="app-shell">
-      <header className="app-header">
-        <NavLink className="brand" to="/">DearDiary</NavLink>
-        <nav aria-label="주요 메뉴">
-          <NavLink to="/write">쪽지 쓰기</NavLink>
-          <NavLink to="/inbox">받은 쪽지</NavLink>
-          <NavLink to="/outbox">보낸 쪽지</NavLink>
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<PlaceholderPage title="마음을 담은 한 통" description="DearDiary의 기본 실행 환경이 준비되었습니다. 핵심 쪽지 흐름부터 차례로 구현합니다." />} />
-          <Route path="/write" element={<PlaceholderPage title="쪽지 쓰기" description="수신자 확인과 작성 기능이 들어갈 자리입니다." />} />
-          <Route path="/inbox" element={<PlaceholderPage title="받은 쪽지" description="받은 쪽지 목록과 읽음 기능이 들어갈 자리입니다." />} />
-          <Route path="/outbox" element={<PlaceholderPage title="보낸 쪽지" description="보낸 쪽지 목록이 들어갈 자리입니다." />} />
-          <Route path="*" element={<PlaceholderPage title="페이지를 찾을 수 없어요" description="주소를 확인하고 다시 이동해 주세요." />} />
-        </Routes>
-      </main>
-    </div>
-  )
+  const [account, setAccount] = useState<Account | null>(null); const [checking, setChecking] = useState(true); const [connectionError, setConnectionError] = useState('')
+  const refresh = useCallback(async () => { const current = await api<Account>('/api/me'); setAccount(current); setConnectionError('') }, [])
+  useEffect(() => { api<Account>('/api/me').then(current => setAccount(current)).catch(err => { if (!(err instanceof ApiError) || err.status !== 401) setConnectionError('서버에 연결할 수 없어요. 백엔드가 실행 중인지 확인해 주세요.') }).finally(() => setChecking(false)) }, [])
+  if (checking) return <div className="app-loading">Dear Diary<span>.</span></div>
+  if (!account) return <>{connectionError && <div className="connection-alert" role="alert">{connectionError}</div>}<Auth onLogin={refresh}/></>
+  return <Shell account={account}><Routes><Route path="/" element={<Home account={account}/>}/><Route path="/inbox" element={<MessageList key="inbox" type="inbox"/>}/><Route path="/inbox/:id" element={<Detail/>}/><Route path="/outbox" element={<MessageList key="sent" type="sent"/>}/><Route path="/write" element={<Write/>}/><Route path="/profile" element={<Profile account={account} onRefresh={refresh}/>}/><Route path="/blocks" element={<Blocks/>}/><Route path="*" element={<Empty title="페이지를 찾을 수 없어요" description="주소를 확인해 주세요."/>}/></Routes></Shell>
 }
-
 export default App
