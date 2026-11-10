@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import com.deardiary.message.domain.InboxMessage;
 import com.deardiary.message.domain.MessageEntity;
+import com.deardiary.message.domain.SentMessageItem;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,6 +15,48 @@ import org.springframework.data.repository.query.Param;
 
 public interface MessageJpaRepository extends JpaRepository<MessageEntity, UUID> {
 	Optional<MessageEntity> findBySenderIdAndIdempotencyKey(UUID senderId, String idempotencyKey);
+	Optional<MessageEntity> findByIdAndRecipientIdAndRecipientDeletedAtIsNull(UUID id, UUID recipientId);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+		update MessageEntity m set
+		m.senderDeletedAt = case when m.senderId = :userId then coalesce(m.senderDeletedAt, :deletedAt) else m.senderDeletedAt end,
+		m.recipientDeletedAt = case when m.recipientId = :userId then coalesce(m.recipientDeletedAt, :deletedAt) else m.recipientDeletedAt end
+		where m.id = :id and (m.senderId = :userId or m.recipientId = :userId)
+		""")
+	int deleteForUser(@Param("id") UUID id, @Param("userId") UUID userId, @Param("deletedAt") OffsetDateTime deletedAt);
+
+	@Query("""
+		select new com.deardiary.message.domain.SentMessageItem(m.id, m.body, m.senderDisplayName, m.anonymous, m.createdAt)
+		from MessageEntity m where m.senderId = :userId and m.senderDeletedAt is null
+		order by m.createdAt desc, m.id desc
+		""")
+	List<SentMessageItem> findSent(@Param("userId") UUID userId, Pageable pageable);
+
+	@Query("""
+		select new com.deardiary.message.domain.SentMessageItem(m.id, m.body, m.senderDisplayName, m.anonymous, m.createdAt)
+		from MessageEntity m where m.senderId = :userId and m.senderDeletedAt is null
+		and (m.createdAt < :before or (m.createdAt = :before and m.id < :beforeId))
+		order by m.createdAt desc, m.id desc
+		""")
+	List<SentMessageItem> findSentBefore(@Param("userId") UUID userId, @Param("before") OffsetDateTime before,
+		@Param("beforeId") UUID beforeId, Pageable pageable);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+		update MessageEntity m set m.readAt = :readAt
+		where m.id = :id and m.recipientId = :userId and m.recipientDeletedAt is null and m.readAt is null
+		""")
+	int markRead(@Param("id") UUID id, @Param("userId") UUID userId, @Param("readAt") OffsetDateTime readAt);
+
+	@Query("""
+		select new com.deardiary.message.domain.MessageDetail(m.id, m.body,
+		case when m.anonymous = true then m.senderDisplayName else u.nickname end,
+		m.anonymous, m.createdAt, m.readAt)
+		from MessageEntity m, UserEntity u where m.senderId = u.id
+		and m.id = :id and m.recipientId = :userId and m.recipientDeletedAt is null
+		""")
+	Optional<com.deardiary.message.domain.MessageDetail> findDetail(@Param("id") UUID id, @Param("userId") UUID userId);
 
 	@Modifying(flushAutomatically = true)
 	@Query("""
@@ -24,7 +67,7 @@ public interface MessageJpaRepository extends JpaRepository<MessageEntity, UUID>
 
 	@Query("""
 		select new com.deardiary.message.domain.InboxMessage(m.id, m.body,
-		case when m.anonymous = true then '익명' else u.nickname end, m.anonymous, m.createdAt)
+		case when m.anonymous = true then m.senderDisplayName else u.nickname end, m.anonymous, m.createdAt, m.readAt)
 		from MessageEntity m, UserEntity u where m.senderId = u.id
 		and m.recipientId = :userId and m.recipientDeletedAt is null
 		order by m.createdAt desc, m.id desc
@@ -33,7 +76,7 @@ public interface MessageJpaRepository extends JpaRepository<MessageEntity, UUID>
 
 	@Query("""
 		select new com.deardiary.message.domain.InboxMessage(m.id, m.body,
-		case when m.anonymous = true then '익명' else u.nickname end, m.anonymous, m.createdAt)
+		case when m.anonymous = true then m.senderDisplayName else u.nickname end, m.anonymous, m.createdAt, m.readAt)
 		from MessageEntity m, UserEntity u where m.senderId = u.id
 		and m.recipientId = :userId and m.recipientDeletedAt is null
 		and (m.createdAt < :before or (m.createdAt = :before and m.id < :beforeId))

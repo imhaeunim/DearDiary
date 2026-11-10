@@ -108,8 +108,12 @@ CREATE INDEX ix_messages_recipient_unread
 CREATE TABLE app.blocks (
     blocker_id uuid NOT NULL REFERENCES app.users(id),
     blocked_id uuid NOT NULL REFERENCES app.users(id),
+    block_ref uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    mode varchar(20) NOT NULL DEFAULT 'ALL',
+    source_message_id uuid REFERENCES app.messages(id),
     created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (blocker_id, blocked_id),
+    CONSTRAINT ck_blocks_mode CHECK (mode IN ('ANONYMOUS', 'ALL')),
     CONSTRAINT ck_blocks_different_users CHECK (blocker_id <> blocked_id)
 );
 
@@ -159,7 +163,7 @@ COMMENT ON COLUMN app.phone_bindings.phone_hmac IS
 COMMENT ON COLUMN app.phone_bindings.phone_ciphertext IS
     'AEAD ciphertext including nonce and authentication tag; format is application-versioned';
 COMMENT ON COLUMN app.messages.sender_display_name IS
-    'Sender nickname snapshot at send time';
+    'Custom anonymous sender name, or nickname snapshot at send time';
 COMMENT ON COLUMN app.messages.idempotency_key IS
     'Client request key scoped to sender';
 

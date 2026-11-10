@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,6 +12,8 @@ import com.deardiary.account.application.CurrentAccountService;
 import com.deardiary.block.application.BlockService;
 import com.deardiary.message.domain.InboxMessage;
 import com.deardiary.message.domain.MessageEntity;
+import com.deardiary.message.domain.MessageDetail;
+import com.deardiary.message.domain.SentMessageItem;
 import com.deardiary.message.infrastructure.MessageRepository;
 import com.deardiary.phone.application.PhoneNormalizer;
 import com.deardiary.phone.application.PhoneAddressLock;
@@ -32,10 +35,11 @@ public class MessageService {
 	private final UnverifiedPhonePolicy unverifiedPhonePolicy;
 	private final PhoneRecipientService phoneRecipients;
 	private final BlockService blocks;
+	private final DailySendLimit dailySendLimit;
 
 	public MessageService(MessageRepository messages, CurrentAccountService accounts, PhoneNormalizer normalizer,
 		PhoneProtector protector, PhoneAddressLock phoneLock, UnverifiedPhonePolicy unverifiedPhonePolicy,
-		PhoneRecipientService phoneRecipients, BlockService blocks) {
+		PhoneRecipientService phoneRecipients, BlockService blocks, DailySendLimit dailySendLimit) {
 		this.messages = messages;
 		this.accounts = accounts;
 		this.normalizer = normalizer;
@@ -44,6 +48,7 @@ public class MessageService {
 		this.unverifiedPhonePolicy = unverifiedPhonePolicy;
 		this.phoneRecipients = phoneRecipients;
 		this.blocks = blocks;
+		this.dailySendLimit = dailySendLimit;
 	}
 
 	@Transactional
@@ -53,9 +58,13 @@ public class MessageService {
 
 	@Transactional
 	public SendResult send(UUID senderId, String phone, String publicId, String body, boolean anonymous, String key) {
-		if (key == null || key.isBlank() || key.length() > 100 || !key.matches("[A-Za-z0-9._:-]+")) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Idempotency-Key");
-		}
+		return send(senderId, phone, publicId, body, anonymous, null, key);
+	}
+
+	@Transactional
+	public SendResult send(UUID senderId, String phone, String publicId, String body, boolean anonymous, String displayName, String key) {
+		validateKey(key);
+		String alias = normalizeAlias(anonymous, displayName);
 		boolean hasPhone = phone != null && !phone.isBlank();
 		boolean hasPublicId = publicId != null && !publicId.isBlank();
 		if (hasPhone == hasPublicId) {
@@ -73,7 +82,7 @@ public class MessageService {
 			normalizedPublicId = CurrentAccountService.normalizePublicId(publicId);
 		}
 		byte[] target = hasPhone ? hmac : ("public-id:" + normalizedPublicId).getBytes(StandardCharsets.UTF_8);
-		byte[] fingerprint = fingerprint(target, body, anonymous);
+		byte[] fingerprint = fingerprint(target, body, anonymous, alias);
 		var sender = accounts.findActiveAccountForUpdate(senderId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 		var existing = messages.findByKey(senderId, key);
@@ -93,7 +102,7 @@ public class MessageService {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot send to yourself");
 			}
 			if (!"ACTIVE".equals(binding.get().status()) || !binding.get().acceptsMessages()
-				|| blocks.isBlocked(senderId, recipient)) {
+				|| blocks.isBlocked(senderId, recipient, anonymous)) {
 				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipient unavailable");
 			}
 			if ("UNVERIFIED".equals(binding.get().verificationSource())
@@ -108,14 +117,81 @@ public class MessageService {
 			if (recipient.equals(senderId)) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot send to yourself");
 			}
-			if (!targetAccount.acceptsMessages() || blocks.isBlocked(senderId, recipient)) {
+			if (!targetAccount.acceptsMessages() || blocks.isBlocked(senderId, recipient, anonymous)) {
 				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipient unavailable");
 			}
 		}
+		dailySendLimit.record(senderId);
 		MessageEntity message = new MessageEntity(senderId, recipient, recipient == null ? hmac : null, body,
-			anonymous ? "익명" : sender.nickname(), key, anonymous, fingerprint);
+			anonymous ? (alias == null ? "익명" : alias) : sender.nickname(), key, anonymous, fingerprint);
 		messages.save(message);
 		return new SendResult(message, true);
+	}
+
+	@Transactional
+	public SendResult reply(UUID userId, UUID originalId, String body, boolean anonymous, String displayName, String key) {
+		validateKey(key);
+		String alias = normalizeAlias(anonymous, displayName);
+		var sender = accounts.findActiveAccountForUpdate(userId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+		var original = messages.findReceived(originalId, userId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		byte[] fingerprint = fingerprint(("reply:" + originalId).getBytes(StandardCharsets.UTF_8), body, anonymous, alias);
+		var existing = messages.findByKey(userId, key);
+		if (existing.isPresent()) {
+			if (!MessageDigest.isEqual(fingerprint, existing.get().requestFingerprint()))
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "Idempotency key already used");
+			return new SendResult(existing.get(), false);
+		}
+		UUID recipientId = original.senderId();
+		var recipient = accounts.findActiveAccount(recipientId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		if (!recipient.acceptsMessages() || blocks.isBlocked(userId, recipientId, anonymous))
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		dailySendLimit.record(userId);
+		var message = new MessageEntity(userId, recipientId, null, body,
+			anonymous ? (alias == null ? "익명" : alias) : sender.nickname(), key, anonymous, fingerprint);
+		messages.save(message);
+		return new SendResult(message, true);
+	}
+
+	@Transactional(readOnly = true)
+	public MessageDetail detail(UUID userId, UUID messageId) {
+		accounts.findActiveAccount(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+		return messages.detail(messageId, userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+	}
+
+	@Transactional
+	public MessageDetail markRead(UUID userId, UUID messageId) {
+		accounts.findActiveAccount(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+		messages.markRead(messageId, userId, OffsetDateTime.now(ZoneOffset.UTC));
+		return messages.detail(messageId, userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+	}
+
+	@Transactional(readOnly = true)
+	public List<SentMessageItem> sent(UUID userId, OffsetDateTime before, UUID beforeId, int limit) {
+		accounts.findActiveAccount(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+		return messages.sent(userId, before, beforeId, limit);
+	}
+
+	@Transactional
+	public void delete(UUID userId, UUID messageId) {
+		accounts.findActiveAccount(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+		if (messages.deleteForUser(messageId, userId, OffsetDateTime.now(ZoneOffset.UTC)) == 0)
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+	}
+
+	private void validateKey(String key) {
+		if (key == null || key.isBlank() || key.length() > 100 || !key.matches("[A-Za-z0-9._:-]+"))
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Idempotency-Key");
+	}
+
+	private String normalizeAlias(boolean anonymous, String displayName) {
+		if (displayName == null) return null;
+		String alias = displayName.strip();
+		if (!anonymous || alias.isBlank() || alias.length() > 30)
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid anonymous sender name");
+		return alias;
 	}
 
 	@Transactional(readOnly = true)
@@ -124,11 +200,15 @@ public class MessageService {
 		return messages.inbox(userId, before, beforeId, limit);
 	}
 
-	private byte[] fingerprint(byte[] phoneHmac, String body, boolean anonymous) {
+	private byte[] fingerprint(byte[] phoneHmac, String body, boolean anonymous, String alias) {
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 			digest.update(phoneHmac);
 			digest.update((byte) (anonymous ? 1 : 0));
+			if (alias == null) return digest.digest(body.getBytes(StandardCharsets.UTF_8));
+			digest.update((byte) 0xff);
+			digest.update(alias.getBytes(StandardCharsets.UTF_8));
+			digest.update((byte) 0);
 			return digest.digest(body.getBytes(StandardCharsets.UTF_8));
 		} catch (NoSuchAlgorithmException exception) {
 			throw new IllegalStateException(exception);

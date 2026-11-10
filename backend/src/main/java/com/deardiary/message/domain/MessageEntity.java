@@ -34,6 +34,10 @@ public class MessageEntity {
 	private OffsetDateTime createdAt;
 	@Column(name = "recipient_deleted_at")
 	private OffsetDateTime recipientDeletedAt;
+	@Column(name = "sender_deleted_at")
+	private OffsetDateTime senderDeletedAt;
+	@Column(name = "read_at")
+	private OffsetDateTime readAt;
 
 	protected MessageEntity() {}
 
@@ -53,9 +57,10 @@ public class MessageEntity {
 
 	public UUID id() { return id; }
 	public UUID recipientId() { return recipientId; }
+	public UUID senderId() { return senderId; }
 	public OffsetDateTime createdAt() { return createdAt; }
 	public byte[] requestFingerprint() { return requestFingerprint; }
 	public String body() { return body; }
-	public String senderDisplayName() { return anonymous ? "익명" : senderDisplayName; }
+	public String senderDisplayName() { return senderDisplayName; }
 	public boolean anonymous() { return anonymous; }
 }
