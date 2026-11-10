@@ -19,6 +19,8 @@ public class UserEntity {
 	private String role;
 	@Column(name = "accepts_messages", nullable = false)
 	private boolean acceptsMessages;
+	@Column(name = "public_id", length = 30)
+	private String publicId;
 
 	protected UserEntity() {}
 
@@ -31,6 +33,10 @@ public class UserEntity {
 	}
 
 	public Account toAccount() {
-		return new Account(id, nickname, role, acceptsMessages);
+		return new Account(id, nickname, role, acceptsMessages, publicId);
 	}
+
+	public void setPublicId(String publicId) { this.publicId = publicId; }
+
+	public boolean isActive() { return "ACTIVE".equals(status); }
 }

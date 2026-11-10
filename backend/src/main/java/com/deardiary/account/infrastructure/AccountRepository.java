@@ -4,26 +4,34 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.deardiary.account.domain.Account;
-import com.deardiary.account.domain.UserEntity;
-
-import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class AccountRepository {
 
-	private final EntityManager entityManager;
+	private final UserJpaRepository users;
 
-	public AccountRepository(EntityManager entityManager) {
-		this.entityManager = entityManager;
+	public AccountRepository(UserJpaRepository users) {
+		this.users = users;
 	}
 
 	public Optional<Account> findActiveById(UUID id) {
-		return entityManager.createQuery(
-			"select u from UserEntity u where u.id = :id and u.status = 'ACTIVE'", UserEntity.class)
-			.setParameter("id", id)
-			.getResultStream()
-			.findFirst()
-			.map(UserEntity::toAccount);
+		return users.findByIdAndStatus(id, "ACTIVE").map(user -> user.toAccount());
+	}
+
+	public Optional<Account> findActiveByPublicId(String publicId) {
+		return users.findByPublicIdAndStatus(publicId, "ACTIVE").map(user -> user.toAccount());
+	}
+
+	public Optional<Account> setPublicId(UUID id, String publicId) {
+		var user = users.findByIdForUpdate(id).orElse(null);
+		if (user == null || !user.isActive()) return Optional.empty();
+		user.setPublicId(publicId);
+		users.flush();
+		return Optional.of(user.toAccount());
+	}
+
+	public Optional<Account> findActiveByIdForUpdate(UUID id) {
+		return users.findByIdForUpdate(id).filter(user -> user.isActive()).map(user -> user.toAccount());
 	}
 }
