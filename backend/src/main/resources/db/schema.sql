@@ -1,8 +1,11 @@
+-- 개발용 현재 스키마. 구조 변경 시 로컬 DB를 초기화하고 다시 생성한다.
 CREATE SCHEMA IF NOT EXISTS app;
 
 CREATE TABLE app.users (
     id uuid PRIMARY KEY,
     nickname varchar(30) NOT NULL,
+    public_id varchar(30),
+    CONSTRAINT ck_users_public_id_format CHECK (public_id IS NULL OR public_id ~ '^[a-z0-9][a-z0-9._-]{3,29}$'),
     status varchar(20) NOT NULL DEFAULT 'ACTIVE',
     role varchar(20) NOT NULL DEFAULT 'USER',
     accepts_messages boolean NOT NULL DEFAULT true,
@@ -44,7 +47,7 @@ CREATE TABLE app.phone_bindings (
     revoked_at timestamptz,
     CONSTRAINT ck_phone_bindings_key_version CHECK (encryption_key_version > 0),
     CONSTRAINT ck_phone_bindings_verification_source CHECK (
-        verification_source IN ('KAKAO', 'SMS', 'ADMIN')
+        verification_source IN ('KAKAO', 'SMS', 'ADMIN', 'UNVERIFIED')
     ),
     CONSTRAINT ck_phone_bindings_revoked_after_verification CHECK (
         revoked_at IS NULL OR revoked_at >= verified_at
@@ -65,7 +68,10 @@ CREATE INDEX ix_phone_bindings_user_history
 CREATE TABLE app.messages (
     id uuid PRIMARY KEY,
     sender_id uuid NOT NULL REFERENCES app.users(id),
-    recipient_id uuid NOT NULL REFERENCES app.users(id),
+    recipient_id uuid REFERENCES app.users(id),
+    pending_phone_hmac bytea,
+    anonymous boolean NOT NULL DEFAULT false,
+    request_fingerprint bytea,
     body varchar(1000) NOT NULL,
     sender_display_name varchar(30) NOT NULL,
     idempotency_key varchar(100) NOT NULL,
@@ -73,6 +79,7 @@ CREATE TABLE app.messages (
     read_at timestamptz,
     sender_deleted_at timestamptz,
     recipient_deleted_at timestamptz,
+    CONSTRAINT ck_messages_recipient_or_pending CHECK ((recipient_id IS NOT NULL AND pending_phone_hmac IS NULL) OR (recipient_id IS NULL AND pending_phone_hmac IS NOT NULL)),
     CONSTRAINT uq_messages_sender_idempotency UNIQUE (sender_id, idempotency_key),
     CONSTRAINT ck_messages_different_users CHECK (sender_id <> recipient_id),
     CONSTRAINT ck_messages_body_not_blank CHECK (btrim(body) <> ''),
@@ -156,3 +163,45 @@ COMMENT ON COLUMN app.messages.sender_display_name IS
 COMMENT ON COLUMN app.messages.idempotency_key IS
     'Client request key scoped to sender';
 
+
+CREATE TABLE app.spring_session (
+    primary_id char(36) NOT NULL,
+    session_id char(36) NOT NULL,
+    creation_time bigint NOT NULL,
+    last_access_time bigint NOT NULL,
+    max_inactive_interval integer NOT NULL,
+    expiry_time bigint NOT NULL,
+    principal_name varchar(100),
+    CONSTRAINT spring_session_pk PRIMARY KEY (primary_id)
+);
+
+CREATE UNIQUE INDEX spring_session_ix1 ON app.spring_session (session_id);
+CREATE INDEX spring_session_ix2 ON app.spring_session (expiry_time);
+CREATE INDEX spring_session_ix3 ON app.spring_session (principal_name);
+
+CREATE TABLE app.spring_session_attributes (
+    session_primary_id char(36) NOT NULL,
+    attribute_name varchar(200) NOT NULL,
+    attribute_bytes bytea NOT NULL,
+    CONSTRAINT spring_session_attributes_pk PRIMARY KEY (session_primary_id, attribute_name),
+    CONSTRAINT spring_session_attributes_fk FOREIGN KEY (session_primary_id)
+        REFERENCES app.spring_session(primary_id) ON DELETE CASCADE
+);
+
+
+CREATE TABLE app.password_credentials (
+    user_id uuid PRIMARY KEY REFERENCES app.users(id),
+    login_id varchar(30) NOT NULL,
+    password_hash varchar(100) NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_password_credentials_login_id UNIQUE (login_id),
+    CONSTRAINT ck_password_credentials_login_id CHECK (
+        login_id ~ '^[a-z0-9][a-z0-9._-]{3,29}$'
+    ),
+    CONSTRAINT ck_password_credentials_hash_not_blank CHECK (btrim(password_hash) <> '')
+);
+
+
+CREATE UNIQUE INDEX uq_users_public_id ON app.users (public_id) WHERE public_id IS NOT NULL;
+CREATE INDEX ix_messages_pending_phone ON app.messages (pending_phone_hmac) WHERE recipient_id IS NULL;

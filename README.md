@@ -12,7 +12,7 @@
 ## 예정 기술
 
 - Frontend: React, TypeScript, Vite
-- Backend: Java 21, Spring Boot, PostgreSQL, Flyway
+- Backend: Java 21, Spring Boot, Spring Data JPA, PostgreSQL
 - Gateway: Cloudflare Worker
 - Hosting: Cloudflare, Render, Supabase
 
@@ -31,6 +31,20 @@
 ```bash
 docker compose up -d postgres
 ```
+
+새 개발 DB에는 현재 스키마를 한 번 적용합니다. 다음 명령은 비어 있는 DB에서 실행합니다.
+
+```bash
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backend/src/main/resources/db/schema.sql
+```
+
+PowerShell에서는 다음 명령을 사용합니다.
+
+```powershell
+Get-Content -Raw backend/src/main/resources/db/schema.sql | docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+버전별 마이그레이션은 현재 사용하지 않습니다. 개발 중 스키마를 변경하면 `schema.sql`을 현재 구조에 맞게 수정하고 필요할 때 로컬 DB를 초기화한 뒤 다시 적용합니다. 기존 데이터는 자동으로 이전되지 않습니다. 운영 전에는 스키마 변경 이력과 기존 데이터 이전을 관리할 Flyway 등의 마이그레이션 체계를 다시 도입해야 합니다.
 
 ## 실행
 

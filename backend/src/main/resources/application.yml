@@ -18,9 +18,6 @@ spring:
     jdbc:
       initialize-schema: never
       table-name: app.spring_session
-  flyway:
-    enabled: true
-    default-schema: app
 
 server:
   forward-headers-strategy: framework

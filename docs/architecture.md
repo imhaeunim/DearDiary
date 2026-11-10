@@ -71,7 +71,7 @@ Worker는 위 경로만 먼저 처리하도록 설정하고 나머지는 정적 
 | 인증·권한 | Spring Security + OAuth2 Client | 카카오 로그인, 회원·운영자 권한 |
 | 로그인 유지 | Spring Session JDBC | PostgreSQL에 세션 저장 |
 | 데이터 접근 | Spring Data JPA + PostgreSQL JDBC + HikariCP | 트랜잭션과 DB 연결 |
-| DB 변경 관리 | Flyway | 테이블과 인덱스 변경 이력 |
+| DB 변경 관리 | 개발용 스키마 스냅샷 | 현재 구조를 수동 생성; 운영 전 버전 관리형 마이그레이션 재도입 필요 |
 | 서버 테스트 | JUnit + Spring Test + Testcontainers PostgreSQL | 권한·트랜잭션·실제 DB 동작 검증 |
 | 브라우저 검증 | Playwright | 로그인과 쪽지 흐름 검증 |
 | 배포 패키지 | Docker | Spring 애플리케이션 실행 환경 고정 |
@@ -169,7 +169,7 @@ common/        보안 설정, 예외 응답, 시간 등
 ```text
 deardiary/
 ├─ frontend/                React + Vite
-├─ backend/                 Spring Boot, Dockerfile, Flyway
+├─ backend/                 Spring Boot, Dockerfile, JPA
 ├─ gateway/                 Cloudflare 요청 프록시와 배포 설정
 ├─ docs/
 │  └─ architecture.md
@@ -179,7 +179,7 @@ deardiary/
 
 로컬에서는 Vite가 API·OAuth 경로를 Spring으로 프록시해 배포 환경과 같은 주소 구조를 사용한다. 개발용 로그인은 로컬 프로필에서만 제공하고 공개 배포에서는 활성화되지 않게 한다. 테스트용 DB와 운영 DB를 분리한다.
 
-배포 전 CI에서 서버 테스트와 빌드, 프론트 타입 검사와 빌드를 실행한다. 통과한 코드로 React 빌드 파일과 gateway를 Cloudflare에, Spring Docker 이미지를 Render에 배포한다. 초기에는 수동으로 배포를 시작하고 흐름이 검증되면 CI 성공 후 배포하도록 연결한다. 배포 시 Flyway를 적용하고 이미 적용한 migration은 수정하지 않는다.
+배포 전 CI에서 서버 테스트와 빌드, 프론트 타입 검사와 빌드를 실행한다. 통과한 코드로 React 빌드 파일과 gateway를 Cloudflare에, Spring Docker 이미지를 Render에 배포한다. 초기에는 수동으로 배포를 시작하고 흐름이 검증되면 CI 성공 후 배포하도록 연결한다. 운영 배포 전에 버전 관리형 마이그레이션과 기존 데이터 이전 절차를 마련해야 한다.
 
 DB 비밀번호, 카카오 client secret, 암호화/HMAC 키는 Render의 비밀 설정에 둔다. gateway의 upstream 주소와 프록시 공유 비밀은 Cloudflare에 둔다. 비밀값을 Git이나 React의 `VITE_*` 환경 변수에 넣지 않는다.
 
@@ -206,7 +206,7 @@ Render의 로컬 파일은 영구 저장소로 사용하지 않는다. 쪽지와
 ## 9. 첫 개발 순서
 
 1. 카카오 전화번호 동의항목 권한과 제공 가능성을 확인한다.
-2. Spring Boot 프로젝트, 로컬 PostgreSQL, Flyway, 공통 오류 응답을 만든다.
+2. Spring Boot 프로젝트, 로컬 PostgreSQL, 공통 오류 응답을 만든다.
 3. 로컬 테스트 사용자 두 명으로 쪽지 전송·조회·읽음·차단을 구현한다.
 4. 전화번호 연결·수신 설정·전송 제한·신고를 구현하고 권한 테스트를 추가한다.
 5. 카카오 OAuth, JDBC 세션, 최소 React 화면과 gateway를 연결한다.

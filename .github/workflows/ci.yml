@@ -71,4 +71,7 @@ jobs:
           java-version: "21"
           cache: gradle
       - run: chmod +x gradlew
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U "$DB_USERNAME" -d test_database -f src/main/resources/db/schema.sql
+        env:
+          PGPASSWORD: test-password
       - run: ./gradlew test bootJar
