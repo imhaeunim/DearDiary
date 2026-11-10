@@ -26,6 +26,8 @@ public class PhoneBindingEntity {
 	private String verificationSource;
 	@Column(name = "verified_at", nullable = false)
 	private OffsetDateTime verifiedAt;
+	@Column(name = "revoked_at")
+	private OffsetDateTime revokedAt;
 
 	protected PhoneBindingEntity() {}
 

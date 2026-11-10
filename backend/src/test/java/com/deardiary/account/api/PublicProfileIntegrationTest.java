@@ -1,0 +1,102 @@
+package com.deardiary.account.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.UUID;
+import com.deardiary.auth.application.SignUpService;
+import com.deardiary.auth.domain.SignUpCommand;
+import com.deardiary.auth.domain.OAuthAccountEntity;
+import com.deardiary.auth.infrastructure.OAuthAccountRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+@ActiveProfiles("local")
+@TestPropertySource(properties = {
+	"PHONE_HMAC_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+	"PHONE_ENCRYPTION_KEY=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+})
+class PublicProfileIntegrationTest {
+	@Autowired private MockMvc mvc;
+	@Autowired private SignUpService signUp;
+	@Autowired private OAuthAccountRepository oauthAccounts;
+
+	private UsernamePasswordAuthenticationToken user(UUID id) {
+		return UsernamePasswordAuthenticationToken.authenticated(id, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+	}
+
+	@Test
+	void shareProfileAndReceiveMessageByPublicId() throws Exception {
+		var sender = signUp.signUp(new SignUpCommand("pubsender", "password123", "발신자", "01011110001"));
+		var recipient = signUp.signUp(new SignUpCommand("pubreceiver", "password123", "수신자", "01011110002"));
+		mvc.perform(put("/api/me/public-id").with(authentication(user(recipient.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"Hello.User\"}"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello.user"));
+		mvc.perform(get("/api/profiles/hello.user"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("수신자"))
+			.andExpect(jsonPath("$.id").doesNotExist()).andExpect(jsonPath("$.phoneNumber").doesNotExist());
+		mvc.perform(get("/api/me").with(authentication(user(recipient.id()))))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello.user"));
+		String body = "{\"recipientPublicId\":\"HELLO.USER\",\"body\":\"안녕\",\"anonymous\":true}";
+		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
+			.header("Idempotency-Key", "public-message-1").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isCreated());
+		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
+			.header("Idempotency-Key", "public-message-1").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isOk());
+		mvc.perform(get("/api/messages/inbox").with(authentication(user(recipient.id()))))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+			.andExpect(jsonPath("$.items[0].senderDisplayName").value("익명"))
+			.andExpect(jsonPath("$.items[0].senderId").doesNotExist());
+		mvc.perform(put("/api/me/public-id").with(authentication(user(recipient.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"another.id\"}"))
+			.andExpect(status().isOk());
+		mvc.perform(get("/api/profiles/hello.user")).andExpect(status().isNotFound());
+		mvc.perform(get("/api/messages/inbox").with(authentication(user(recipient.id()))))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1));
+	}
+
+	@Test
+	void rejectsDuplicateAndInvalidPublicIds() throws Exception {
+		var first = signUp.signUp(new SignUpCommand("idowner1", "password123", "사용자1", "01011110003"));
+		var second = signUp.signUp(new SignUpCommand("idowner2", "password123", "사용자2", "01011110004"));
+		mvc.perform(put("/api/me/public-id").with(authentication(user(first.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"same.id\"}"))
+			.andExpect(status().isOk());
+		mvc.perform(put("/api/me/public-id").with(authentication(user(second.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"bad!\"}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(put("/api/me/public-id").with(authentication(user(second.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"SAME.ID\"}"))
+			.andExpect(status().isConflict());
+	}
+
+	@Test
+	void storesProviderSpecificIdentitiesSeparately() {
+		var user = signUp.signUp(new SignUpCommand("oauthstore", "password123", "소셜", "01011110005"));
+		oauthAccounts.saveAndFlush(new OAuthAccountEntity(user.id(), "KAKAO", "12345"));
+		oauthAccounts.saveAndFlush(new OAuthAccountEntity(user.id(), "NAVER", "12345"));
+		assertThat(oauthAccounts.findByProviderAndProviderUserId("KAKAO", "12345")).get()
+			.extracting(OAuthAccountEntity::userId).isEqualTo(user.id());
+		assertThat(oauthAccounts.findByProviderAndProviderUserId("NAVER", "12345")).isPresent();
+	}
+}

@@ -34,12 +34,8 @@ public class PhoneProtector {
 
 	public ProtectedPhone protect(String normalizedPhone) {
 		try {
-			byte[] hmacKeyBytes = decodeKey(hmacKey, "PHONE_HMAC_KEY", 32);
 			byte[] encryptionKeyBytes = decodeKey(encryptionKey, "PHONE_ENCRYPTION_KEY", 32);
-
-			Mac mac = Mac.getInstance("HmacSHA256");
-			mac.init(new SecretKeySpec(hmacKeyBytes, "HmacSHA256"));
-			byte[] hmac = mac.doFinal(normalizedPhone.getBytes(StandardCharsets.UTF_8));
+			byte[] hmac = searchHmac(normalizedPhone);
 
 			byte[] nonce = new byte[NONCE_LENGTH];
 			secureRandom.nextBytes(nonce);
@@ -59,6 +55,17 @@ public class PhoneProtector {
 		}
 		catch (GeneralSecurityException exception) {
 			throw new IllegalStateException("Could not protect phone number", exception);
+		}
+	}
+
+	public byte[] searchHmac(String normalizedPhone) {
+		try {
+			Mac mac = Mac.getInstance("HmacSHA256");
+			mac.init(new SecretKeySpec(decodeKey(hmacKey, "PHONE_HMAC_KEY", 32), "HmacSHA256"));
+			return mac.doFinal(normalizedPhone.getBytes(StandardCharsets.UTF_8));
+		}
+		catch (GeneralSecurityException exception) {
+			throw new IllegalStateException("Could not calculate phone lookup", exception);
 		}
 	}
 

@@ -3,6 +3,7 @@ package com.deardiary.auth.application;
 import com.deardiary.auth.domain.SignUpCommand;
 import com.deardiary.auth.domain.SignedUpAccount;
 import com.deardiary.auth.infrastructure.SignUpRepository;
+import com.deardiary.message.application.PendingMessageDelivery;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -10,6 +11,7 @@ import java.util.UUID;
 
 import com.deardiary.phone.application.PhoneNormalizer;
 import com.deardiary.phone.application.PhoneProtector;
+import com.deardiary.phone.application.UnverifiedPhonePolicy;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,17 +25,23 @@ public class SignUpService {
 	private final PasswordEncoder passwordEncoder;
 	private final PhoneNormalizer phoneNormalizer;
 	private final PhoneProtector phoneProtector;
+	private final PendingMessageDelivery pendingMessages;
+	private final UnverifiedPhonePolicy unverifiedPhonePolicy;
 
 	public SignUpService(
 		SignUpRepository repository,
 		PasswordEncoder passwordEncoder,
 		PhoneNormalizer phoneNormalizer,
-		PhoneProtector phoneProtector
+		PhoneProtector phoneProtector,
+		PendingMessageDelivery pendingMessages,
+		UnverifiedPhonePolicy unverifiedPhonePolicy
 	) {
 		this.repository = repository;
 		this.passwordEncoder = passwordEncoder;
 		this.phoneNormalizer = phoneNormalizer;
 		this.phoneProtector = phoneProtector;
+		this.pendingMessages = pendingMessages;
+		this.unverifiedPhonePolicy = unverifiedPhonePolicy;
 	}
 
 	@Transactional
@@ -52,10 +60,15 @@ public class SignUpService {
 		}
 
 		UUID userId = UUID.randomUUID();
+		var protectedPhone = phoneProtector.protect(phoneNumber);
+		pendingMessages.lockPhone(protectedPhone.hmac());
 		try {
 			repository.createUser(userId, nickname);
 			repository.createCredentials(userId, loginId, passwordEncoder.encode(command.password()));
-			repository.createUnverifiedPhone(userId, phoneProtector.protect(phoneNumber));
+			repository.createUnverifiedPhone(userId, protectedPhone);
+			if (unverifiedPhonePolicy.allowForLocalTesting()) {
+				pendingMessages.deliver(userId, protectedPhone.hmac());
+			}
 		}
 		catch (DataIntegrityViolationException exception) {
 			throw new SignUpConflictException();

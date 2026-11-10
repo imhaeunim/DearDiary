@@ -3,6 +3,7 @@ package com.deardiary.auth.application;
 import com.deardiary.auth.domain.SignUpCommand;
 import com.deardiary.auth.domain.SignedUpAccount;
 import com.deardiary.auth.infrastructure.SignUpRepository;
+import com.deardiary.message.application.PendingMessageDelivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import com.deardiary.phone.application.PhoneNormalizer;
 import com.deardiary.phone.application.PhoneProtector;
 import com.deardiary.phone.application.ProtectedPhone;
+import com.deardiary.phone.application.UnverifiedPhonePolicy;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,15 +28,20 @@ class SignUpServiceTest {
 	private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
 	private final PhoneNormalizer phoneNormalizer = mock(PhoneNormalizer.class);
 	private final PhoneProtector phoneProtector = mock(PhoneProtector.class);
+	private final PendingMessageDelivery pendingMessages = mock(PendingMessageDelivery.class);
+	private final UnverifiedPhonePolicy unverifiedPhonePolicy = mock(UnverifiedPhonePolicy.class);
 	private final SignUpService service = new SignUpService(
 		repository,
 		passwordEncoder,
 		phoneNormalizer,
-		phoneProtector
+		phoneProtector,
+		pendingMessages,
+		unverifiedPhonePolicy
 	);
 
 	@Test
 	void createsAUserWithCredentialsAndProtectedPhone() {
+		when(unverifiedPhonePolicy.allowForLocalTesting()).thenReturn(true);
 		when(phoneNormalizer.normalizeKoreanMobile("010-1234-5678"))
 			.thenReturn("+821012345678");
 		when(passwordEncoder.encode("password123")).thenReturn("password-hash");
@@ -55,5 +62,7 @@ class SignUpServiceTest {
 		verify(repository).createUser(id.capture(), org.mockito.ArgumentMatchers.eq("새 사용자"));
 		verify(repository).createCredentials(id.getValue(), "user.name", "password-hash");
 		verify(repository).createUnverifiedPhone(id.getValue(), protectedPhone);
+		verify(pendingMessages).lockPhone(protectedPhone.hmac());
+		verify(pendingMessages).deliver(id.getValue(), protectedPhone.hmac());
 	}
 }
