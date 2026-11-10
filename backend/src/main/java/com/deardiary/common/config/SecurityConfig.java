@@ -9,7 +9,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
 
 @Configuration
 public class SecurityConfig {
@@ -23,14 +23,27 @@ public class SecurityConfig {
 			.anyRequest().authenticated())
 			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/signup"))
 			.exceptionHandling(exceptions -> exceptions
-				.authenticationEntryPoint(apiAuthenticationEntryPoint()));
+				.authenticationEntryPoint(apiAuthenticationEntryPoint()).accessDeniedHandler(apiAccessDeniedHandler()));
 
 		return http.build();
 	}
 
 	@Bean
 	AuthenticationEntryPoint apiAuthenticationEntryPoint() {
-		return new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
+		return (request, response, exception) -> writeError(response, HttpStatus.UNAUTHORIZED);
+	}
+
+	@Bean
+	AccessDeniedHandler apiAccessDeniedHandler() {
+		return (request, response, exception) -> writeError(response, HttpStatus.FORBIDDEN);
+	}
+
+	private void writeError(jakarta.servlet.http.HttpServletResponse response, HttpStatus status) throws java.io.IOException {
+		var error = com.deardiary.common.api.ApiError.forStatus(status.value());
+		response.setStatus(status.value());
+		response.setContentType("application/json");
+		response.setCharacterEncoding("UTF-8");
+		response.getWriter().write("{\"code\":\"" + error.code() + "\",\"message\":\"" + error.message() + "\"}");
 	}
 
 	@Bean

@@ -48,13 +48,13 @@ class LoginIntegrationTest {
 	void rejectsMissingCsrfAndInvalidCredentials() throws Exception {
 		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"loginId\":\"missing\",\"password\":\"wrongpass\"}"))
-			.andExpect(status().isForbidden());
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
 		var csrf = mvc.perform(get("/api/csrf")).andReturn();
 		String token = JsonPath.read(csrf.getResponse().getContentAsString(), "$.token");
 		mvc.perform(post("/api/auth/login").cookie(csrf.getResponse().getCookie("SESSION"))
 			.header("X-CSRF-TOKEN", token).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"loginId\":\"missing\",\"password\":\"wrongpass\"}"))
-			.andExpect(status().isUnauthorized());
-		mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
+			.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		mvc.perform(get("/api/me")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 	}
 }
