@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.UUID;
 
@@ -38,6 +39,14 @@ class SignUpServiceTest {
 		pendingMessages,
 		unverifiedPhonePolicy
 	);
+
+	@Test
+	void doesNotUsePhoneServicesForPhoneFreeSignup() {
+		when(passwordEncoder.encode("password123")).thenReturn("password-hash");
+		var account = service.signUp(new SignUpCommand("user123", "password123", "민준", null));
+		assertThat(account.phoneNumber()).isNull();
+		verifyNoInteractions(phoneNormalizer, phoneProtector, pendingMessages, unverifiedPhonePolicy);
+	}
 
 	@Test
 	void createsAUserWithCredentialsAndProtectedPhone() {

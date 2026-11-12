@@ -25,6 +25,15 @@ class SignUpPersistenceTest {
 	private JdbcClient jdbc;
 
 	@Test
+	void signsUpWithoutPhoneBinding() {
+		String loginId = "no" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+		var account = signUpService.signUp(new SignUpCommand(loginId, "password123", "테스트", null));
+		Integer count = jdbc.sql("SELECT count(*) FROM app.phone_bindings WHERE user_id = :id")
+			.param("id", account.id()).query(Integer.class).single();
+		assertThat(count).isZero();
+	}
+
+	@Test
 	void persistsTheThreeAccountRecordsInOneTransaction() {
 		String loginId = "test" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
 		var account = signUpService.signUp(new SignUpCommand(loginId, "password123", "테스트", "01055559999"));

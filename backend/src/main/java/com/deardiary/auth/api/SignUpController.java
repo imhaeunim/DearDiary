@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Null;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,19 +51,18 @@ class SignUpController {
 		@NotBlank
 		@Size(max = 30)
 		String nickname,
-		@NotBlank
+		@Null
 		String phoneNumber
 	) {
 	}
 
-	record Response(UUID id, String loginId, String nickname, String phoneNumber, String role) {
+	record Response(UUID id, String loginId, String nickname, String role) {
 
 		static Response from(SignedUpAccount account) {
 			return new Response(
 				account.id(),
 				account.loginId(),
 				account.nickname(),
-				account.phoneNumber(),
 				account.role()
 			);
 		}

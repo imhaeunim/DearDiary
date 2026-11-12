@@ -25,7 +25,7 @@ class SignUpControllerTest {
 		.build();
 
 	@Test
-	void signsUpWithLoginIdPasswordNicknameAndPhone() throws Exception {
+	void signsUpWithLoginIdPasswordAndNickname() throws Exception {
 		when(service.signUp(any())).thenReturn(new SignedUpAccount(
 			UUID.fromString("20000000-0000-0000-0000-000000000001"),
 			"user123",
@@ -40,13 +40,12 @@ class SignUpControllerTest {
 				{
 				  "loginId": "user123",
 				  "password": "password123",
-				  "nickname": "민준",
-				  "phoneNumber": "010-1234-5678"
+				  "nickname": "민준"
 				}
 				"""))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.loginId").value("user123"))
-			.andExpect(jsonPath("$.phoneNumber").value("+821012345678"));
+			.andExpect(jsonPath("$.phoneNumber").doesNotExist());
 	}
 
 	@Test
@@ -57,10 +56,16 @@ class SignUpControllerTest {
 				{
 				  "loginId": "a",
 				  "password": "password123",
-				  "nickname": "민준",
-				  "phoneNumber": "010-1234-5678"
+				  "nickname": "민준"
 				}
 				"""))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void rejectsPhoneUntilPhoneSignupIsSupported() throws Exception {
+		mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"loginId\":\"user123\",\"password\":\"password123\",\"nickname\":\"민준\",\"phoneNumber\":\"01012345678\"}"))
 			.andExpect(status().isBadRequest());
 	}
 }

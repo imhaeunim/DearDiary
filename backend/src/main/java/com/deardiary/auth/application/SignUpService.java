@@ -48,25 +48,26 @@ public class SignUpService {
 	public SignedUpAccount signUp(SignUpCommand command) {
 		String loginId = command.loginId().trim().toLowerCase(Locale.ROOT);
 		String nickname = command.nickname().trim();
-		String phoneNumber;
-		try {
-			phoneNumber = phoneNormalizer.normalizeKoreanMobile(command.phoneNumber());
-		}
-		catch (IllegalArgumentException exception) {
-			throw new InvalidSignUpException(exception.getMessage());
+		String phoneNumber = null;
+		if (command.phoneNumber() != null) {
+			try {
+				phoneNumber = phoneNormalizer.normalizeKoreanMobile(command.phoneNumber());
+			} catch (IllegalArgumentException exception) {
+				throw new InvalidSignUpException(exception.getMessage());
+			}
 		}
 		if (command.password().getBytes(StandardCharsets.UTF_8).length > 72) {
 			throw new InvalidSignUpException("password must be at most 72 UTF-8 bytes");
 		}
 
 		UUID userId = UUID.randomUUID();
-		var protectedPhone = phoneProtector.protect(phoneNumber);
-		pendingMessages.lockPhone(protectedPhone.hmac());
+		var protectedPhone = phoneNumber == null ? null : phoneProtector.protect(phoneNumber);
+		if (protectedPhone != null) pendingMessages.lockPhone(protectedPhone.hmac());
 		try {
 			repository.createUser(userId, nickname);
 			repository.createCredentials(userId, loginId, passwordEncoder.encode(command.password()));
-			repository.createUnverifiedPhone(userId, protectedPhone);
-			if (unverifiedPhonePolicy.allowForLocalTesting()) {
+			if (protectedPhone != null) repository.createUnverifiedPhone(userId, protectedPhone);
+			if (protectedPhone != null && unverifiedPhonePolicy.allowForLocalTesting()) {
 				pendingMessages.deliver(userId, protectedPhone.hmac());
 			}
 		}
