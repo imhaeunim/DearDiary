@@ -19,6 +19,7 @@ public class SecurityConfig {
 		http.authorizeHttpRequests(authorize -> authorize
 			.requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/profiles/*").permitAll()
+			.requestMatchers(HttpMethod.GET, "/api/profiles/*/album", "/api/profiles/*/album/*/image").permitAll()
 			.requestMatchers("/api/auth/signup", "/api/auth/login", "/api/csrf").permitAll()
 			.anyRequest().authenticated())
 			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/signup"))

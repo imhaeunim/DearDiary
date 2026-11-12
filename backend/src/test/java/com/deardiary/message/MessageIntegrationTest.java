@@ -48,9 +48,35 @@ class MessageIntegrationTest {
 	}
 
 	@Test
+	void signupWithoutPhoneAndSendOnlyToPublicId() throws Exception {
+		String response = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"loginId\":\"idonlysender\",\"password\":\"password123\",\"nickname\":\"발신\"}"))
+			.andExpect(status().isCreated()).andExpect(jsonPath("$.phoneNumber").doesNotExist())
+			.andReturn().getResponse().getContentAsString();
+		UUID sender = UUID.fromString(com.jayway.jsonpath.JsonPath.read(response, "$.id"));
+		var receiver = signUp.signUp(new SignUpCommand("idonlyreceiver", "password123", "수신", null));
+		jdbc.sql("UPDATE app.users SET public_id = 'id.receiver' WHERE id = :id").param("id", receiver.id()).update();
+		mvc.perform(post("/api/messages").with(authentication(user(sender))).with(csrf())
+			.header("Idempotency-Key", "id-only").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"recipientPublicId\":\"id.receiver\",\"body\":\"안녕\",\"anonymous\":true,\"senderName\":\"친구\"}"))
+			.andExpect(status().isCreated());
+		mvc.perform(get("/api/messages/inbox").with(authentication(user(receiver.id()))))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.items[0].senderDisplayName").value("친구"));
+		mvc.perform(post("/api/messages").with(authentication(user(sender))).with(csrf())
+			.header("Idempotency-Key", "phone-disabled").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"recipientPhone\":\"01012345678\",\"body\":\"안녕\",\"anonymous\":true}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(post("/api/messages").with(authentication(user(sender))).with(csrf())
+			.header("Idempotency-Key", "both-disabled").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"recipientPhone\":\"01012345678\",\"recipientPublicId\":\"id.receiver\",\"body\":\"안녕\",\"anonymous\":true}"))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void blocksAnonymousOnlyOrAllWithoutExposingTheSender() throws Exception {
 		var sender = signUp.signUp(new SignUpCommand("blocksender", "password123", "발신", "01041112221"));
 		var receiver = signUp.signUp(new SignUpCommand("blockreceiver", "password123", "수신", "01041112222"));
+		jdbc.sql("UPDATE app.users SET public_id = 'block.receiver' WHERE id = :id").param("id", receiver.id()).update();
 		var stranger = signUp.signUp(new SignUpCommand("blockstranger", "password123", "타인", "01041112223"));
 		var original = messages.send(sender.id(), "01041112222", "최초", true, "block-original").message().id();
 		String path = "/api/messages/" + original + "/block";
@@ -63,17 +89,17 @@ class MessageIntegrationTest {
 		String blockId = com.jayway.jsonpath.JsonPath.read(response, "$.blockId");
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "blocked-anon").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01041112222\",\"body\":\"hello\",\"anonymous\":true}"))
+			.content("{\"recipientPublicId\":\"block.receiver\",\"body\":\"hello\",\"anonymous\":true}"))
 			.andExpect(status().isNotFound());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "allowed-name").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01041112222\",\"body\":\"hello\",\"anonymous\":false}"))
+			.content("{\"recipientPublicId\":\"block.receiver\",\"body\":\"hello\",\"anonymous\":false}"))
 			.andExpect(status().isCreated());
 		mvc.perform(put(path).with(authentication(user(receiver.id()))).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"mode\":\"ALL\"}")).andExpect(status().isOk());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "blocked-name").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01041112222\",\"body\":\"hello\",\"anonymous\":false}"))
+			.content("{\"recipientPublicId\":\"block.receiver\",\"body\":\"hello\",\"anonymous\":false}"))
 			.andExpect(status().isNotFound());
 		mvc.perform(put(path).with(authentication(user(receiver.id()))).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"mode\":\"ANONYMOUS\"}")).andExpect(status().isConflict());
@@ -86,7 +112,7 @@ class MessageIntegrationTest {
 			.andExpect(status().isNoContent());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "unblocked-anon").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01041112222\",\"body\":\"hello\",\"anonymous\":true}"))
+			.content("{\"recipientPublicId\":\"block.receiver\",\"body\":\"hello\",\"anonymous\":true}"))
 			.andExpect(status().isCreated());
 	}
 
@@ -94,22 +120,24 @@ class MessageIntegrationTest {
 	void dailyLimitCountsPendingAndRepliesButNotFailuresOrRetries() throws Exception {
 		var sender = signUp.signUp(new SignUpCommand("limitsender", "password123", "발신", "01051112221"));
 		var receiver = signUp.signUp(new SignUpCommand("limitreceiver", "password123", "수신", "01051112222"));
+		jdbc.sql("UPDATE app.users SET public_id = 'limit.receiver' WHERE id = :id").param("id", receiver.id()).update();
+		jdbc.sql("UPDATE app.users SET public_id = 'limit.sender' WHERE id = :id").param("id", sender.id()).update();
 		var original = messages.send(receiver.id(), "01051112221", "원본", false, "limit-original").message().id();
-		for (int i = 0; i < 29; i++) messages.send(sender.id(), "01051112223", "대기", true, "limit-" + i);
+		for (int i = 0; i < 29; i++) messages.send(sender.id(), null, "limit.receiver", "대기", true, "limit-" + i);
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "limit-0").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01051112223\",\"body\":\"대기\",\"anonymous\":true}"))
+			.content("{\"recipientPublicId\":\"limit.receiver\",\"body\":\"대기\",\"anonymous\":true}"))
 			.andExpect(status().isOk());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "limit-self").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01051112221\",\"body\":\"self\",\"anonymous\":false}"))
+			.content("{\"recipientPublicId\":\"limit.sender\",\"body\":\"self\",\"anonymous\":false}"))
 			.andExpect(status().isBadRequest());
 		mvc.perform(post("/api/messages/" + original + "/replies").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "limit-reply").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"body\":\"답장\",\"anonymous\":true}")).andExpect(status().isCreated());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "limit-over").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01051112223\",\"body\":\"over\",\"anonymous\":true}"))
+			.content("{\"recipientPublicId\":\"limit.receiver\",\"body\":\"over\",\"anonymous\":true}"))
 			.andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
 		mvc.perform(post("/api/messages/" + original + "/replies").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "limit-reply").contentType(MediaType.APPLICATION_JSON)
@@ -238,7 +266,8 @@ class MessageIntegrationTest {
 	void sendsAnonymousAndNamedMessagesAndPreventsDuplicateRequests() throws Exception {
 		var sender = signUp.signUp(new SignUpCommand("msgsender", "password123", "보낸사람", "01010101010"));
 		var recipient = signUp.signUp(new SignUpCommand("msgrecipient", "password123", "받는사람", "01020202020"));
-		String anonymous = "{\"recipientPhone\":\"010-2020-2020\",\"body\":\"안녕\",\"anonymous\":true}";
+		jdbc.sql("UPDATE app.users SET public_id = 'message.recipient' WHERE id = :id").param("id", recipient.id()).update();
+		String anonymous = "{\"recipientPublicId\":\"message.recipient\",\"body\":\"안녕\",\"anonymous\":true}";
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "request-anon").contentType(MediaType.APPLICATION_JSON).content(anonymous))
 			.andExpect(status().isCreated()).andExpect(jsonPath("$.anonymous").value(true));
@@ -247,11 +276,11 @@ class MessageIntegrationTest {
 			.andExpect(status().isOk());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "request-anon").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01020202020\",\"body\":\"다른 내용\",\"anonymous\":true}"))
+			.content("{\"recipientPublicId\":\"message.recipient\",\"body\":\"다른 내용\",\"anonymous\":true}"))
 			.andExpect(status().isConflict());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "request-named").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01020202020\",\"body\":\"반가워\",\"anonymous\":false}"))
+			.content("{\"recipientPublicId\":\"message.recipient\",\"body\":\"반가워\",\"anonymous\":false}"))
 			.andExpect(status().isCreated());
 		jdbc.sql("UPDATE app.users SET nickname = :nickname WHERE id = :id")
 			.param("nickname", "변경된닉네임").param("id", sender.id()).update();
@@ -269,7 +298,7 @@ class MessageIntegrationTest {
 		mvc.perform(get("/api/messages/inbox")).andExpect(status().isUnauthorized());
 		mvc.perform(post("/api/messages").with(authentication(user(UUID.randomUUID())))
 			.header("Idempotency-Key", "test-key").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01020202020\",\"body\":\"안녕\",\"anonymous\":true}"))
+			.content("{\"recipientPublicId\":\"message.recipient\",\"body\":\"안녕\",\"anonymous\":true}"))
 			.andExpect(status().isForbidden());
 	}
 
@@ -277,7 +306,9 @@ class MessageIntegrationTest {
 	void rejectsSelfSendMissingKeyAndBlockedRecipient() throws Exception {
 		var sender = signUp.signUp(new SignUpCommand("safetyfrom", "password123", "발신", "01030303030"));
 		var recipient = signUp.signUp(new SignUpCommand("safetyto", "password123", "수신", "01040404040"));
-		String self = "{\"recipientPhone\":\"01030303030\",\"body\":\"hello\",\"anonymous\":false}";
+		jdbc.sql("UPDATE app.users SET public_id = 'safety.sender' WHERE id = :id").param("id", sender.id()).update();
+		jdbc.sql("UPDATE app.users SET public_id = 'safety.recipient' WHERE id = :id").param("id", recipient.id()).update();
+		String self = "{\"recipientPublicId\":\"safety.sender\",\"body\":\"hello\",\"anonymous\":false}";
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "self").contentType(MediaType.APPLICATION_JSON).content(self))
 			.andExpect(status().isBadRequest());
@@ -287,7 +318,7 @@ class MessageIntegrationTest {
 			.param("recipient", recipient.id()).param("sender", sender.id()).update();
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "blocked").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPhone\":\"01040404040\",\"body\":\"hello\",\"anonymous\":false}"))
+			.content("{\"recipientPublicId\":\"safety.recipient\",\"body\":\"hello\",\"anonymous\":false}"))
 			.andExpect(status().isNotFound());
 	}
 

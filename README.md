@@ -1,6 +1,10 @@
 # DearDiary
 
-전화번호를 알고 있는 상대에게 서비스 안에서 텍스트 쪽지를 보내는 웹 서비스입니다.
+공개 아이디를 아는 상대에게 서비스 안에서 텍스트 쪽지를 보내는 웹 서비스입니다.
+
+현재 회원가입에는 전화번호가 필요하지 않습니다. 가입 후 내 프로필에서 공개 아이디를 설정하면 쪽지를 받을 수 있습니다. 전화번호 인증과 전화번호로 보내기는 추후 도입할 예정입니다.
+
+현재 공개 아이디 기반 가입과 쪽지 전송에는 `PHONE_HMAC_KEY`, `PHONE_ENCRYPTION_KEY`가 필요하지 않습니다. 기존 전화번호 데이터는 보존하며, 관련 키는 전화번호 기능을 다시 도입할 때 필요합니다.
 
 현재 단계는 공개 베타를 위한 실행 기반 구성입니다.
 
@@ -26,7 +30,7 @@
 
 ## 로컬 데이터베이스
 
-`.env.example`을 프로젝트 최상위의 `.env`로 복사하고 `POSTGRES_PASSWORD`와 `DB_PASSWORD`를 같은 로컬 비밀번호로 설정합니다. 기존 DB 볼륨이 있다면 기존 비밀번호를 사용해야 합니다. `.env`는 Git에 포함되지 않습니다.
+프로젝트 최상위 `.env.example`을 최상위 `.env`로, `backend/.env.example`을 `backend/.env`로 각각 복사합니다. 최상위 파일은 Docker Compose용이고 백엔드 파일은 Spring용입니다. `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`에 맞게 백엔드의 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 설정합니다. 특히 비밀번호는 같아야 합니다. 기존 DB 볼륨이 있다면 기존 비밀번호를 사용해야 합니다. 실제 `.env` 파일은 Git에 포함되지 않습니다.
 
 ```bash
 docker compose up -d postgres
@@ -59,7 +63,21 @@ npm --prefix frontend run dev
 
 Windows에서는 백엔드 실행 시 `gradlew.bat`을 사용합니다. 프론트엔드는 `http://localhost:5173`, 백엔드 헬스 체크는 `http://localhost:8080/actuator/health`에서 확인합니다.
 
-백엔드는 프로젝트 최상위 또는 `backend` 폴더에서 실행할 때 최상위 `.env`를 읽습니다. 운영 환경의 비밀값은 배포 서비스의 환경 변수로 설정합니다. DB 볼륨 생성 후 `.env`의 비밀번호만 바꿔도 기존 DB 비밀번호는 바뀌지 않습니다.
+백엔드는 프로젝트 최상위 또는 `backend` 폴더에서 실행할 때 `backend/.env`를 읽습니다. 프론트엔드에는 현재 필요한 환경변수가 없습니다. 운영 환경의 비밀값은 Render 등의 배포 서비스 환경 변수로 직접 설정하며, 프론트엔드 변수에는 비밀값을 넣지 않습니다. DB 볼륨 생성 후 `.env`의 비밀번호만 바꿔도 기존 DB 비밀번호는 바뀌지 않습니다. `.env`는 Git에서 제외되지만 작업 공간을 읽을 수 있는 도구에 대한 접근을 차단하지는 않습니다.
+
+### 쪽지 이미지와 R2
+
+이미지 첨부는 JPEG/PNG 원본 5 MiB 이하 한 장을 받고, 긴 변이 최대 1,600px이 되도록 크기를 조정해 재저장합니다. 이미지 첨부 쪽지는 한국 시간 기준 하루 5개까지이며 기존 전체 쪽지 제한에도 포함됩니다. 앨범 공개 시 본문과 이미지가 공개되고 발신자 이름은 선택 사항입니다.
+
+새 DB는 `schema.sql`을 사용합니다. 기존 스키마로 생성한 DB에는 백업을 확인한 뒤 `backend/src/main/resources/db/add-image-album.sql`을 한 번 적용합니다. 같은 DB에 두 파일을 모두 적용하면 테이블이 이미 있어 실패합니다. 이 저장소는 현재 자동 마이그레이션을 실행하지 않습니다.
+
+백엔드에서 `R2_ENDPOINT`, `R2_BUCKET`, `R2_PREFIX`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`를 사용합니다. 운영 값은 Render Environment에 직접 입력합니다. 키는 Git, 프론트엔드, 채팅에 넣지 않습니다. R2 버킷은 비공개로 두고 버킷에 한정된 Object Read & Write 자격 증명을 사용합니다. 설정이 없으면 이미지 기능은 사용할 수 없지만 텍스트 쪽지는 사용할 수 있습니다.
+
+이미지가 없는 전송은 기존 JSON API를 사용하고, 이미지가 있으면 같은 쪽지 또는 답장 경로에 `multipart/form-data`로 `image`, `body`, `anonymous`, `senderName`(선택), `recipientPublicId`(새 쪽지만)를 보냅니다. 두 방식 모두 `Idempotency-Key`가 필요합니다. 전송·목록·상세 응답의 `imageUrl`은 이미지가 없으면 null입니다. 받은 쪽지의 `/api/messages/{id}/album`에 `showSenderName`을 PUT하면 공개되고 DELETE하면 공개가 해제됩니다. 공개 목록은 `/api/profiles/{publicId}/album`에서 확인합니다.
+
+현재 구현의 요청 제한은 사용자당 이미지 전송 횟수이며 전체 조회·업로드량에 대한 비용 상한은 아닙니다. 자동 비용 차단이나 R2 알림은 별도입니다. 쪽지를 삭제해도 R2 파일이 즉시 삭제되지는 않으므로 보관량과 잔여 파일 정리 정책을 운영 전에 마련해야 합니다.
+
+### Gateway 실행
 
 gateway를 로컬에서 확인하려면 `gateway/.dev.vars.example`을 `gateway/.dev.vars`로 복사하고 비밀값을 바꾼 뒤 실행합니다.
 

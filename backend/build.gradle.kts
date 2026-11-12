@@ -19,6 +19,7 @@ repositories {
 }
 
 dependencies {
+	implementation("software.amazon.awssdk:s3:2.27.21")
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-jdbc")

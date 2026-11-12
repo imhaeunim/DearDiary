@@ -63,6 +63,11 @@ public class MessageService {
 
 	@Transactional
 	public SendResult send(UUID senderId, String phone, String publicId, String body, boolean anonymous, String displayName, String key) {
+		return sendWithImage(senderId, phone, publicId, body, anonymous, displayName, key, null);
+	}
+
+	@Transactional
+	public SendResult sendWithImage(UUID senderId, String phone, String publicId, String body, boolean anonymous, String displayName, String key, byte[] imageHash) {
 		validateKey(key);
 		String alias = normalizeAlias(anonymous, displayName);
 		boolean hasPhone = phone != null && !phone.isBlank();
@@ -82,7 +87,7 @@ public class MessageService {
 			normalizedPublicId = CurrentAccountService.normalizePublicId(publicId);
 		}
 		byte[] target = hasPhone ? hmac : ("public-id:" + normalizedPublicId).getBytes(StandardCharsets.UTF_8);
-		byte[] fingerprint = fingerprint(target, body, anonymous, alias);
+		byte[] fingerprint = fingerprint(target, body, anonymous, alias, imageHash);
 		var sender = accounts.findActiveAccountForUpdate(senderId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 		var existing = messages.findByKey(senderId, key);
@@ -130,13 +135,18 @@ public class MessageService {
 
 	@Transactional
 	public SendResult reply(UUID userId, UUID originalId, String body, boolean anonymous, String displayName, String key) {
+		return replyWithImage(userId, originalId, body, anonymous, displayName, key, null);
+	}
+
+	@Transactional
+	public SendResult replyWithImage(UUID userId, UUID originalId, String body, boolean anonymous, String displayName, String key, byte[] imageHash) {
 		validateKey(key);
 		String alias = normalizeAlias(anonymous, displayName);
 		var sender = accounts.findActiveAccountForUpdate(userId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 		var original = messages.findReceived(originalId, userId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-		byte[] fingerprint = fingerprint(("reply:" + originalId).getBytes(StandardCharsets.UTF_8), body, anonymous, alias);
+		byte[] fingerprint = fingerprint(("reply:" + originalId).getBytes(StandardCharsets.UTF_8), body, anonymous, alias, imageHash);
 		var existing = messages.findByKey(userId, key);
 		if (existing.isPresent()) {
 			if (!MessageDigest.isEqual(fingerprint, existing.get().requestFingerprint()))
@@ -201,10 +211,15 @@ public class MessageService {
 	}
 
 	private byte[] fingerprint(byte[] phoneHmac, String body, boolean anonymous, String alias) {
+		return fingerprint(phoneHmac, body, anonymous, alias, null);
+	}
+
+	private byte[] fingerprint(byte[] phoneHmac, String body, boolean anonymous, String alias, byte[] imageHash) {
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 			digest.update(phoneHmac);
 			digest.update((byte) (anonymous ? 1 : 0));
+			if (imageHash != null) { digest.update((byte) 0xfe); digest.update(imageHash); }
 			if (alias == null) return digest.digest(body.getBytes(StandardCharsets.UTF_8));
 			digest.update((byte) 0xff);
 			digest.update(alias.getBytes(StandardCharsets.UTF_8));

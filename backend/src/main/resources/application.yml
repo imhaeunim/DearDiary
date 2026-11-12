@@ -1,8 +1,12 @@
 spring:
   config:
-    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+    import: optional:file:.env[.properties],optional:file:backend/.env[.properties]
   application:
     name: deardiary-backend
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
