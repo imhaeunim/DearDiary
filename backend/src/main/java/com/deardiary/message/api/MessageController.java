@@ -57,18 +57,7 @@ class MessageController {
 		@RequestParam String recipientPublicId, @RequestParam String body, @RequestParam Boolean anonymous,
 		@RequestParam(required = false) String senderName, @RequestParam MultipartFile image) throws IOException {
 		validateImageRequest(body, recipientPublicId, image);
-		var result = images.send(userId, recipientPublicId, null, body, anonymous, senderName, key, image.getBytes());
-		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
-			.body(new SentMessage(result.message().id(), result.message().createdAt(), result.message().anonymous(), imageUrl(result.message().id())));
-	}
-
-	@PostMapping(path = "/{messageId}/replies", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	ResponseEntity<SentMessage> replyImage(@AuthenticationPrincipal UUID userId, @PathVariable UUID messageId,
-		@RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestParam String body,
-		@RequestParam Boolean anonymous, @RequestParam(required = false) String senderName,
-		@RequestParam MultipartFile image) throws IOException {
-		validateImageRequest(body, "reply", image);
-		var result = images.send(userId, null, messageId, body, anonymous, senderName, key, image.getBytes());
+		var result = images.send(userId, recipientPublicId, body, anonymous, senderName, key, image.getBytes());
 		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
 			.body(new SentMessage(result.message().id(), result.message().createdAt(), result.message().anonymous(), imageUrl(result.message().id())));
 	}
@@ -77,14 +66,6 @@ class MessageController {
 		if (body == null || body.isBlank() || body.length() > 1000 || recipient == null || recipient.isBlank()
 			|| image.isEmpty() || image.getSize() > 5L * 1024 * 1024)
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image message");
-	}
-
-	@PostMapping(path = "/{messageId}/replies", consumes = MediaType.APPLICATION_JSON_VALUE)
-	ResponseEntity<SentMessage> reply(@AuthenticationPrincipal UUID userId, @PathVariable UUID messageId,
-		@RequestHeader(value = "Idempotency-Key", required = false) String key, @Valid @RequestBody ReplyRequest request) {
-		var result = service.reply(userId, messageId, request.body(), request.anonymous(), request.senderName(), key);
-		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
-			.body(new SentMessage(result.message().id(), result.message().createdAt(), result.message().anonymous(), imageUrl(result.message().id())));
 	}
 
 	@GetMapping("/{messageId}")
@@ -117,7 +98,8 @@ class MessageController {
 		boolean more = found.size() > PAGE_SIZE;
 		List<SentMessageItem> page = found.subList(0, Math.min(PAGE_SIZE, found.size()));
 		String next = more ? encodeCursor(page.getLast().createdAt(), page.getLast().id()) : null;
-		return new Sent(page.stream().map(m -> new SentView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(), imageUrl(m.id()))).toList(), next);
+		var imageIds = images.imageIds(page.stream().map(SentMessageItem::id).toList());
+		return new Sent(page.stream().map(m -> new SentView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(), imageIds.contains(m.id()) ? imagePath(m.id()) : null)).toList(), next);
 	}
 
 	@GetMapping("/inbox")
@@ -127,13 +109,15 @@ class MessageController {
 		boolean more = found.size() > PAGE_SIZE;
 		List<InboxMessage> page = found.subList(0, Math.min(PAGE_SIZE, found.size()));
 		String next = more ? encodeCursor(page.getLast().createdAt(), page.getLast().id()) : null;
-		return new Inbox(page.stream().map(m -> new MessageView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(),m.readAt(),imageUrl(m.id()))).toList(), next);
+		var imageIds = images.imageIds(page.stream().map(InboxMessage::id).toList());
+		return new Inbox(page.stream().map(m -> new MessageView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(),m.readAt(),imageIds.contains(m.id()) ? imagePath(m.id()) : null)).toList(), next);
 	}
 
 	private MessageView view(com.deardiary.message.domain.MessageDetail m) {
 		return new MessageView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(),m.readAt(),imageUrl(m.id()));
 	}
-	private String imageUrl(UUID id) { return images.hasImage(id) ? "/api/messages/" + id + "/image" : null; }
+	private String imageUrl(UUID id) { return images.hasImage(id) ? imagePath(id) : null; }
+	private String imagePath(UUID id) { return "/api/messages/" + id + "/image"; }
 
 	private Cursor decodeCursor(String cursor) {
 		if (cursor != null) {
@@ -156,7 +140,6 @@ class MessageController {
 
 	record SendRequest(@Null String recipientPhone, @NotBlank String recipientPublicId, @NotBlank @Size(max = 1000) String body,
 		@NotNull Boolean anonymous, String senderName) {}
-	record ReplyRequest(@NotBlank @Size(max = 1000) String body, @NotNull Boolean anonymous, String senderName) {}
 	record SentMessage(UUID id, OffsetDateTime createdAt, boolean anonymous, String imageUrl) {}
 	record MessageView(UUID id, String body, String senderDisplayName, boolean anonymous, OffsetDateTime createdAt, OffsetDateTime readAt, String imageUrl) {}
 	record SentView(UUID id, String body, String senderDisplayName, boolean anonymous, OffsetDateTime createdAt, String imageUrl) {}

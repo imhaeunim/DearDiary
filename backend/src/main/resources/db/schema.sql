@@ -235,11 +235,13 @@ CREATE TABLE app.album_entries (
     owner_id uuid NOT NULL REFERENCES app.users(id),
     message_id uuid NOT NULL,
     show_sender_name boolean NOT NULL DEFAULT false,
+    sort_order bigint NOT NULL DEFAULT 0,
     published_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (owner_id, message_id),
     FOREIGN KEY (message_id, owner_id) REFERENCES app.messages(id, recipient_id)
 );
 CREATE INDEX ix_album_entries_owner_published ON app.album_entries (owner_id, published_at DESC, message_id);
+CREATE INDEX ix_album_entries_owner_order ON app.album_entries (owner_id, sort_order, message_id);
 
 -- Reserved for future profile and album cover uploads; one image per role.
 CREATE TABLE app.user_image_slots (

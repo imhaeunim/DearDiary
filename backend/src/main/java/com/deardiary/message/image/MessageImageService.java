@@ -28,15 +28,13 @@ public class MessageImageService {
 	}
 
 	@Transactional
-	public MessageService.SendResult send(UUID sender, String recipient, UUID replyTo, String body, boolean anonymous,
+	public MessageService.SendResult send(UUID sender, String recipient, String body, boolean anonymous,
 		String displayName, String requestKey, byte[] bytes) {
 		var image = processor.process(bytes);
 		byte[] hash;
 		try { hash = MessageDigest.getInstance("SHA-256").digest(bytes); }
 		catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
-		var result = replyTo == null
-			? messages.sendWithImage(sender, null, recipient, body, anonymous, displayName, requestKey, hash)
-			: messages.replyWithImage(sender, replyTo, body, anonymous, displayName, requestKey, hash);
+		var result = messages.sendWithImage(sender, null, recipient, body, anonymous, displayName, requestKey, hash);
 		if (!result.created()) return result;
 		int changed = jdbc.sql("""
 			INSERT INTO app.daily_image_send_counters(sender_id,counter_date,sent_count) VALUES (:id,:day,1)
@@ -75,6 +73,11 @@ public class MessageImageService {
 	public boolean hasImage(UUID messageId) {
 		return jdbc.sql("SELECT EXISTS(SELECT 1 FROM app.message_images WHERE message_id=:id)")
 			.param("id", messageId).query(Boolean.class).single();
+	}
+	public java.util.Set<UUID> imageIds(java.util.List<UUID> messageIds) {
+		if (messageIds.isEmpty()) return java.util.Set.of();
+		return new java.util.HashSet<>(jdbc.sql("SELECT message_id FROM app.message_images WHERE message_id IN (:ids)")
+			.param("ids", messageIds).query(UUID.class).list());
 	}
 	private record ImageMetadata(String key, String type) {}
 	public record ImageFile(byte[] bytes, String contentType) {}

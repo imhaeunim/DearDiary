@@ -70,11 +70,11 @@ class ImageMessageIntegrationTest {
 		mvc.perform(put("/api/messages/"+messageId+"/album").with(authentication(user(receiver.id()))).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"showSenderName\":false}")).andExpect(status().isOk());
 		mvc.perform(get("/api/profiles/"+publicId+"/album")).andExpect(status().isOk())
-			.andExpect(jsonPath("$[0].senderDisplayName").doesNotExist()).andExpect(jsonPath("$[0].imageUrl").isNotEmpty());
+			.andExpect(jsonPath("$.items[0].senderDisplayName").doesNotExist()).andExpect(jsonPath("$.items[0].imageUrl").isNotEmpty());
 		mvc.perform(put("/api/messages/"+messageId+"/album").with(authentication(user(receiver.id()))).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"showSenderName\":true}")).andExpect(status().isOk());
 		mvc.perform(get("/api/profiles/"+publicId+"/album")).andExpect(status().isOk())
-			.andExpect(jsonPath("$[0].senderDisplayName").value("익명"));
+			.andExpect(jsonPath("$.items[0].senderDisplayName").value("익명"));
 		mvc.perform(delete("/api/messages/"+messageId+"/album").with(authentication(user(receiver.id()))).with(csrf())).andExpect(status().isNoContent());
 		mvc.perform(get("/api/profiles/"+publicId+"/album/"+messageId+"/image")).andExpect(status().isNotFound());
 		mvc.perform(multipart("/api/messages").file(new MockMultipartFile("image","photo.jpg","image/jpeg",photo))

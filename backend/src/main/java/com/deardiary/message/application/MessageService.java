@@ -133,38 +133,6 @@ public class MessageService {
 		return new SendResult(message, true);
 	}
 
-	@Transactional
-	public SendResult reply(UUID userId, UUID originalId, String body, boolean anonymous, String displayName, String key) {
-		return replyWithImage(userId, originalId, body, anonymous, displayName, key, null);
-	}
-
-	@Transactional
-	public SendResult replyWithImage(UUID userId, UUID originalId, String body, boolean anonymous, String displayName, String key, byte[] imageHash) {
-		validateKey(key);
-		String alias = normalizeAlias(anonymous, displayName);
-		var sender = accounts.findActiveAccountForUpdate(userId)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-		var original = messages.findReceived(originalId, userId)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-		byte[] fingerprint = fingerprint(("reply:" + originalId).getBytes(StandardCharsets.UTF_8), body, anonymous, alias, imageHash);
-		var existing = messages.findByKey(userId, key);
-		if (existing.isPresent()) {
-			if (!MessageDigest.isEqual(fingerprint, existing.get().requestFingerprint()))
-				throw new ResponseStatusException(HttpStatus.CONFLICT, "Idempotency key already used");
-			return new SendResult(existing.get(), false);
-		}
-		UUID recipientId = original.senderId();
-		var recipient = accounts.findActiveAccount(recipientId)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-		if (!recipient.acceptsMessages() || blocks.isBlocked(userId, recipientId, anonymous))
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-		dailySendLimit.record(userId);
-		var message = new MessageEntity(userId, recipientId, null, body,
-			anonymous ? (alias == null ? "익명" : alias) : sender.nickname(), key, anonymous, fingerprint);
-		messages.save(message);
-		return new SendResult(message, true);
-	}
-
 	@Transactional(readOnly = true)
 	public MessageDetail detail(UUID userId, UUID messageId) {
 		accounts.findActiveAccount(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));

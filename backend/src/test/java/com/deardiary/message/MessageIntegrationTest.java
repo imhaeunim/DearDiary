@@ -117,12 +117,12 @@ class MessageIntegrationTest {
 	}
 
 	@Test
-	void dailyLimitCountsPendingAndRepliesButNotFailuresOrRetries() throws Exception {
+	void dailyLimitCountsMessagesButNotFailuresOrRetries() throws Exception {
 		var sender = signUp.signUp(new SignUpCommand("limitsender", "password123", "발신", "01051112221"));
 		var receiver = signUp.signUp(new SignUpCommand("limitreceiver", "password123", "수신", "01051112222"));
 		jdbc.sql("UPDATE app.users SET public_id = 'limit.receiver' WHERE id = :id").param("id", receiver.id()).update();
 		jdbc.sql("UPDATE app.users SET public_id = 'limit.sender' WHERE id = :id").param("id", sender.id()).update();
-		var original = messages.send(receiver.id(), "01051112221", "원본", false, "limit-original").message().id();
+
 		for (int i = 0; i < 29; i++) messages.send(sender.id(), null, "limit.receiver", "대기", true, "limit-" + i);
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "limit-0").contentType(MediaType.APPLICATION_JSON)
@@ -132,16 +132,13 @@ class MessageIntegrationTest {
 			.header("Idempotency-Key", "limit-self").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"recipientPublicId\":\"limit.sender\",\"body\":\"self\",\"anonymous\":false}"))
 			.andExpect(status().isBadRequest());
-		mvc.perform(post("/api/messages/" + original + "/replies").with(authentication(user(sender.id()))).with(csrf())
-			.header("Idempotency-Key", "limit-reply").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"body\":\"답장\",\"anonymous\":true}")).andExpect(status().isCreated());
+		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
+			.header("Idempotency-Key", "limit-last").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"recipientPublicId\":\"limit.receiver\",\"body\":\"last\",\"anonymous\":true}")).andExpect(status().isCreated());
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "limit-over").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"recipientPublicId\":\"limit.receiver\",\"body\":\"over\",\"anonymous\":true}"))
 			.andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
-		mvc.perform(post("/api/messages/" + original + "/replies").with(authentication(user(sender.id()))).with(csrf())
-			.header("Idempotency-Key", "limit-reply").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"body\":\"답장\",\"anonymous\":true}")).andExpect(status().isOk());
 		Integer count = jdbc.sql("SELECT sent_count FROM app.daily_send_counters WHERE sender_id = :id AND counter_date = (now() AT TIME ZONE 'Asia/Seoul')::date")
 			.param("id", sender.id()).query(Integer.class).single();
 		assertThat(count).isEqualTo(30);
@@ -186,9 +183,7 @@ class MessageIntegrationTest {
 		mvc.perform(get("/api/messages/" + second).with(authentication(user(receiver.id())))).andExpect(status().isNotFound());
 		mvc.perform(get("/api/messages/sent").with(authentication(user(sender.id()))))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(second.toString()));
-		mvc.perform(post("/api/messages/" + second + "/replies").with(authentication(user(receiver.id()))).with(csrf())
-			.header("Idempotency-Key", "deleted-reply").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"body\":\"답장\",\"anonymous\":true}")).andExpect(status().isNotFound());
+
 	}
 
 	@Test
@@ -213,7 +208,7 @@ class MessageIntegrationTest {
 	}
 
 	@Test
-	void anonymousPublicIdMessageCanBeReadAndRepliedToWithoutRevealingSender() throws Exception {
+	void anonymousPublicIdMessageCanBeReadWithoutRevealingSender() throws Exception {
 		var sender = signUp.signUp(new SignUpCommand("aliasfrom", "password123", "원래닉네임", "01011112221"));
 		var recipient = signUp.signUp(new SignUpCommand("aliasto", "password123", "받는사람", "01011112222"));
 		var stranger = signUp.signUp(new SignUpCommand("aliasother", "password123", "다른사람", "01011112223"));
@@ -241,25 +236,7 @@ class MessageIntegrationTest {
 			.isNotNull().isEqualTo((String) com.jayway.jsonpath.JsonPath.read(secondRead, "$.readAt"));
 		mvc.perform(get("/api/messages/inbox").with(authentication(user(recipient.id()))))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.items[0].readAt").isNotEmpty());
-		String reply = "{\"body\":\"반가워\",\"anonymous\":true,\"senderName\":\"답장 친구\"}";
-		mvc.perform(post("/api/messages/" + id + "/replies").with(authentication(user(stranger.id()))).with(csrf())
-			.header("Idempotency-Key", "bad-reply").contentType(MediaType.APPLICATION_JSON).content(reply)).andExpect(status().isNotFound());
-		mvc.perform(post("/api/messages/" + id + "/replies").with(authentication(user(recipient.id()))).with(csrf())
-			.header("Idempotency-Key", "reply-one").contentType(MediaType.APPLICATION_JSON).content(reply)).andExpect(status().isCreated());
-		mvc.perform(post("/api/messages/" + id + "/replies").with(authentication(user(recipient.id()))).with(csrf())
-			.header("Idempotency-Key", "reply-one").contentType(MediaType.APPLICATION_JSON).content(reply)).andExpect(status().isOk());
-		mvc.perform(post("/api/messages/" + id + "/replies").with(authentication(user(recipient.id()))).with(csrf())
-			.header("Idempotency-Key", "reply-one").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"body\":\"반가워\",\"anonymous\":true,\"senderName\":\"다른 이름\"}"))
-			.andExpect(status().isConflict());
-		mvc.perform(get("/api/messages/inbox").with(authentication(user(sender.id()))))
-			.andExpect(status().isOk()).andExpect(jsonPath("$.items[0].senderDisplayName").value("답장 친구"))
-			.andExpect(jsonPath("$.items[0].senderId").doesNotExist());
-		jdbc.sql("INSERT INTO app.blocks (blocker_id, blocked_id) VALUES (:sender, :recipient)")
-			.param("sender", sender.id()).param("recipient", recipient.id()).update();
-		mvc.perform(post("/api/messages/" + id + "/replies").with(authentication(user(recipient.id()))).with(csrf())
-			.header("Idempotency-Key", "blocked-reply").contentType(MediaType.APPLICATION_JSON).content(reply))
-			.andExpect(status().isNotFound());
+
 	}
 
 	@Test
