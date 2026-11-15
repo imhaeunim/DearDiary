@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.deardiary.account.application.CurrentAccountService;
+import com.deardiary.account.application.AccountSettingsService;
 import com.deardiary.account.domain.Account;
 
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 class AccountControllerTest {
 
 	private final CurrentAccountService service = mock(CurrentAccountService.class);
-	private final AccountController controller = new AccountController(service);
+	private final AccountController controller = new AccountController(service, mock(AccountSettingsService.class));
 
 	@Test
 	void returnsTheCurrentAccount() {

@@ -4,8 +4,14 @@ import java.util.UUID;
 
 import com.deardiary.account.application.CurrentAccountService;
 import com.deardiary.account.domain.Account;
+import com.deardiary.account.application.AccountSettingsService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -19,9 +25,25 @@ import org.springframework.web.server.ResponseStatusException;
 public class AccountController {
 
 	private final CurrentAccountService currentAccountService;
+	private final AccountSettingsService settings;
 
-	public AccountController(CurrentAccountService currentAccountService) {
+	public AccountController(CurrentAccountService currentAccountService, AccountSettingsService settings) {
 		this.currentAccountService = currentAccountService;
+		this.settings = settings;
+	}
+
+	@GetMapping("/settings")
+	AccountSettingsService.Settings settings(@AuthenticationPrincipal UUID userId) { return settings.get(userId); }
+
+	@PutMapping("/settings")
+	AccountSettingsService.Settings updateSettings(@AuthenticationPrincipal UUID userId, @Valid @RequestBody SettingsRequest request) {
+		return settings.update(userId, request.nickname(), request.acceptsMessages());
+	}
+
+	@PutMapping("/password")
+	ResponseEntity<Void> changePassword(@AuthenticationPrincipal UUID userId, @Valid @RequestBody PasswordRequest request) {
+		settings.changePassword(userId, request.currentPassword(), request.newPassword());
+		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping
@@ -41,6 +63,8 @@ public class AccountController {
 	}
 
 	record PublicIdRequest(String publicId) {}
+	record SettingsRequest(@NotBlank @Size(max = 30) String nickname, @NotNull Boolean acceptsMessages) {}
+	record PasswordRequest(@NotBlank @Size(max = 64) String currentPassword, @NotBlank @Size(min = 8, max = 64) String newPassword) {}
 	record PublicIdResponse(String publicId, String nickname) {}
 	record Response(UUID id, String nickname, String role, boolean acceptsMessages, String publicId) {
 

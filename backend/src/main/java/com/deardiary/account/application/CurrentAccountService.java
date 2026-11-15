@@ -49,6 +49,7 @@ public class CurrentAccountService {
 	}
 
 	public static String normalizePublicId(String input) {
+		if (input != null && input.startsWith("@")) input = input.substring(1);
 		if (input == null || !input.matches("^[A-Za-z0-9][A-Za-z0-9._-]{3,29}$")) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid public ID");
 		}

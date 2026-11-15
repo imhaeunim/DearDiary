@@ -45,18 +45,71 @@ class PublicProfileIntegrationTest {
 	}
 
 	@Test
+	void accountSettingsCanBeViewedAndUpdatedByTheirOwner() throws Exception {
+		var account = signUp.signUp(new SignUpCommand("settingstest", "password123", "기존 이름", null));
+		mvc.perform(get("/api/me/settings")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/me/settings").with(authentication(user(account.id()))))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.loginId").value("settingstest"))
+			.andExpect(jsonPath("$.nickname").value("기존 이름")).andExpect(jsonPath("$.acceptsMessages").value(true))
+			.andExpect(jsonPath("$.password").doesNotExist()).andExpect(jsonPath("$.passwordHash").doesNotExist());
+		mvc.perform(put("/api/me/settings").with(authentication(user(account.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"  새 이름  \",\"acceptsMessages\":false}"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("새 이름"))
+			.andExpect(jsonPath("$.acceptsMessages").value(false));
+		mvc.perform(get("/api/me").with(authentication(user(account.id()))))
+			.andExpect(jsonPath("$.nickname").value("새 이름")).andExpect(jsonPath("$.acceptsMessages").value(false));
+		mvc.perform(put("/api/me/public-id").with(authentication(user(account.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"settings.owner\"}")).andExpect(status().isOk());
+		var sender = signUp.signUp(new SignUpCommand("settingssender", "password123", "발신자", null));
+		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
+			.header("Idempotency-Key", "settings-test").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"recipientPublicId\":\"settings.owner\",\"body\":\"안녕\",\"anonymous\":true}"))
+			.andExpect(status().isNotFound());
+		mvc.perform(put("/api/me/settings").with(authentication(user(account.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"   \",\"acceptsMessages\":true}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(put("/api/me/settings").with(authentication(user(account.id())))
+			.contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"안녕\",\"acceptsMessages\":true}"))
+			.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void changesPasswordOnlyAfterCurrentPasswordIsVerified() throws Exception {
+		var account = signUp.signUp(new SignUpCommand("passwordtest", "password123", "계정", null));
+		String endpoint = "/api/me/password";
+		mvc.perform(put(endpoint).with(authentication(user(account.id()))).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"currentPassword\":\"wrongpassword\",\"newPassword\":\"newpassword123\"}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(put(endpoint).with(authentication(user(account.id()))).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"currentPassword\":\"password123\",\"newPassword\":\"password123\"}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(put(endpoint).with(authentication(user(account.id()))).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"currentPassword\":\"password123\",\"newPassword\":\"newpassword123\"}"))
+			.andExpect(status().isForbidden());
+		mvc.perform(put(endpoint).with(authentication(user(account.id()))).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"currentPassword\":\"password123\",\"newPassword\":\"newpassword123\"}"))
+			.andExpect(status().isNoContent());
+		mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"loginId\":\"passwordtest\",\"password\":\"password123\"}"))
+			.andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"loginId\":\"passwordtest\",\"password\":\"newpassword123\"}"))
+			.andExpect(status().isOk());
+	}
+
+	@Test
 	void shareProfileAndReceiveMessageByPublicId() throws Exception {
 		var sender = signUp.signUp(new SignUpCommand("pubsender", "password123", "발신자", "01011110001"));
 		var recipient = signUp.signUp(new SignUpCommand("pubreceiver", "password123", "수신자", "01011110002"));
 		mvc.perform(put("/api/me/public-id").with(authentication(user(recipient.id()))).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"Hello.User\"}"))
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"@Hello.User\"}"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello.user"));
 		mvc.perform(get("/api/profiles/hello.user"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("수신자"))
 			.andExpect(jsonPath("$.id").doesNotExist()).andExpect(jsonPath("$.phoneNumber").doesNotExist());
 		mvc.perform(get("/api/me").with(authentication(user(recipient.id()))))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello.user"));
-		String body = "{\"recipientPublicId\":\"HELLO.USER\",\"body\":\"안녕\",\"anonymous\":true}";
+		String body = "{\"recipientPublicId\":\"@HELLO.USER\",\"body\":\"안녕\",\"anonymous\":true}";
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "public-message-1").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isCreated());

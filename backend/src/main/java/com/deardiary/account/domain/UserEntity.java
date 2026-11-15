@@ -37,6 +37,10 @@ public class UserEntity {
 	}
 
 	public void setPublicId(String publicId) { this.publicId = publicId; }
+	public void updateSettings(String nickname, boolean acceptsMessages) {
+		this.nickname = nickname;
+		this.acceptsMessages = acceptsMessages;
+	}
 
 	public boolean isActive() { return "ACTIVE".equals(status); }
 }
