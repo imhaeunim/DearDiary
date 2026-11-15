@@ -73,7 +73,7 @@ Windows에서는 백엔드 실행 시 `gradlew.bat`을 사용합니다. 프론�
 
 백엔드에서 `R2_ENDPOINT`, `R2_BUCKET`, `R2_PREFIX`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`를 사용합니다. 운영 값은 Render Environment에 직접 입력합니다. 키는 Git, 프론트엔드, 채팅에 넣지 않습니다. R2 버킷은 비공개로 두고 버킷에 한정된 Object Read & Write 자격 증명을 사용합니다. 설정이 없으면 이미지 기능은 사용할 수 없지만 텍스트 쪽지는 사용할 수 있습니다.
 
-이미지가 없는 전송은 기존 JSON API를 사용하고, 이미지가 있으면 같은 쪽지 또는 답장 경로에 `multipart/form-data`로 `image`, `body`, `anonymous`, `senderName`(선택), `recipientPublicId`(새 쪽지만)를 보냅니다. 두 방식 모두 `Idempotency-Key`가 필요합니다. 전송·목록·상세 응답의 `imageUrl`은 이미지가 없으면 null입니다. 받은 쪽지의 `/api/messages/{id}/album`에 `showSenderName`을 PUT하면 공개되고 DELETE하면 공개가 해제됩니다. 공개 목록은 `/api/profiles/{publicId}/album`에서 확인합니다.
+이미지가 없는 전송은 기존 JSON API를 사용하고, 이미지가 있으면 쪽지 전송 경로에 `multipart/form-data`로 `image`, `body`, `anonymous`, `senderName`(선택), `recipientPublicId`를 보냅니다. 두 방식 모두 `Idempotency-Key`가 필요합니다. 전송·목록·상세 응답의 `imageUrl`은 이미지가 없으면 null입니다. 받은 쪽지의 `/api/messages/{id}/album`에 `showSenderName`을 PUT하면 공개되고 DELETE하면 공개가 해제됩니다. 공개 목록은 `/api/profiles/{publicId}/album`에서 확인합니다.
 
 현재 구현의 요청 제한은 사용자당 이미지 전송 횟수이며 전체 조회·업로드량에 대한 비용 상한은 아닙니다. 자동 비용 차단이나 R2 알림은 별도입니다. 쪽지를 삭제해도 R2 파일이 즉시 삭제되지는 않으므로 보관량과 잔여 파일 정리 정책을 운영 전에 마련해야 합니다.
 
@@ -104,3 +104,7 @@ GitHub Actions도 같은 세 영역을 개별 job으로 검사합니다.
 3. 개발용 사용자로 쪽지 송수신 흐름을 먼저 구현한다.
 4. 프론트엔드와 카카오 로그인을 연결한다.
 
+
+앨범의 표시 순서는 `/api/messages/{id}/album/order`에 1부터 시작하는 `position`을 PUT하여 바꿉니다. 공개 앨범과 받은·보낸 쪽지 API는 `items`, `nextCursor`를 반환하며 다음 페이지는 `?cursor=`로 조회합니다. 기존 데이터베이스에는 백업 후 `backend/src/main/resources/db/add-album-order.sql`을 한 번 적용해야 합니다.
+
+로그인 사용자의 `GET /api/me/settings`는 로그인 아이디, 닉네임, 공개 아이디, 쪽지 수신 여부를 반환합니다. `PUT /api/me/settings`는 `nickname`과 `acceptsMessages`를 함께 받아 수정하며, 공개 아이디는 기존 `PUT /api/me/public-id`에서 별도로 변경합니다.
