@@ -51,6 +51,26 @@ class MessageController {
 			.body(new SentMessage(result.message().id(), result.message().createdAt(), result.message().anonymous(), imageUrl(result.message().id())));
 	}
 
+	@PostMapping(path = "/public", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<SentMessage> sendAsGuest(
+		@RequestHeader(value = "Idempotency-Key", required = false) String key,
+		@Valid @RequestBody GuestSendRequest request) {
+		var result = service.sendAsGuest(request.recipientPublicId(), request.body(), request.senderName(), request.anonymous(), key);
+		return ResponseEntity.status(HttpStatus.CREATED)
+			.body(new SentMessage(result.message().id(), result.message().createdAt(), result.message().anonymous(), null));
+	}
+
+	@PostMapping(path = "/public", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	ResponseEntity<SentMessage> sendGuestImage(
+		@RequestHeader(value = "Idempotency-Key", required = false) String key,
+		@RequestParam String recipientPublicId, @RequestParam String body,
+		@RequestParam String senderName, @RequestParam Boolean anonymous, @RequestParam MultipartFile image) throws IOException {
+		validateImageRequest(body, recipientPublicId, image);
+		var result = images.sendGuest(recipientPublicId, body, senderName, anonymous, key, image.getBytes());
+		return ResponseEntity.status(HttpStatus.CREATED)
+			.body(new SentMessage(result.message().id(), result.message().createdAt(), result.message().anonymous(), imageUrl(result.message().id())));
+	}
+
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	ResponseEntity<SentMessage> sendImage(@AuthenticationPrincipal UUID userId,
 		@RequestHeader(value = "Idempotency-Key", required = false) String key,
@@ -140,6 +160,8 @@ class MessageController {
 
 	record SendRequest(@Null String recipientPhone, @NotBlank String recipientPublicId, @NotBlank @Size(max = 1000) String body,
 		@NotNull Boolean anonymous, String senderName) {}
+	record GuestSendRequest(@NotBlank String recipientPublicId, @NotBlank @Size(max = 1000) String body,
+		@NotBlank @Size(max = 30) String senderName, @NotNull Boolean anonymous) {}
 	record SentMessage(UUID id, OffsetDateTime createdAt, boolean anonymous, String imageUrl) {}
 	record MessageView(UUID id, String body, String senderDisplayName, boolean anonymous, OffsetDateTime createdAt, OffsetDateTime readAt, String imageUrl) {}
 	record SentView(UUID id, String body, String senderDisplayName, boolean anonymous, OffsetDateTime createdAt, String imageUrl) {}

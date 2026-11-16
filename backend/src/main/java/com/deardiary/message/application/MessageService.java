@@ -67,6 +67,28 @@ public class MessageService {
 	}
 
 	@Transactional
+	public SendResult sendAsGuest(String publicId, String body, String displayName, String key) {
+		return sendAsGuest(publicId, body, displayName, true, key);
+	}
+
+	@Transactional
+	public SendResult sendAsGuest(String publicId, String body, String displayName, boolean anonymous, String key) {
+		validateKey(key);
+		String alias = requireGuestName(displayName);
+		String normalizedPublicId = CurrentAccountService.normalizePublicId(publicId);
+		var targetAccount = accounts.findByPublicId(normalizedPublicId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipient unavailable"));
+		if (!targetAccount.acceptsMessages()) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipient unavailable");
+		}
+		byte[] target = ("public-id:" + normalizedPublicId).getBytes(StandardCharsets.UTF_8);
+		byte[] fingerprint = fingerprint(target, body, anonymous, alias, null);
+		MessageEntity message = new MessageEntity(null, targetAccount.id(), null, body, alias, key, anonymous, fingerprint);
+		messages.save(message);
+		return new SendResult(message, true);
+	}
+
+	@Transactional
 	public SendResult sendWithImage(UUID senderId, String phone, String publicId, String body, boolean anonymous, String displayName, String key, byte[] imageHash) {
 		validateKey(key);
 		String alias = normalizeAlias(anonymous, displayName);
@@ -165,11 +187,19 @@ public class MessageService {
 	}
 
 	private String normalizeAlias(boolean anonymous, String displayName) {
-		if (displayName == null) return null;
+		if (!anonymous) return null;
+		if (displayName == null || displayName.isBlank())
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Anonymous sender name is required");
 		String alias = displayName.strip();
-		if (!anonymous || alias.isBlank() || alias.length() > 30)
+		if (alias.length() > 30)
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid anonymous sender name");
 		return alias;
+	}
+
+	private String requireGuestName(String displayName) {
+		if (displayName == null || displayName.isBlank() || displayName.strip().length() > 30)
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Guest sender name is required");
+		return displayName.strip();
 	}
 
 	@Transactional(readOnly = true)

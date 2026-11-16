@@ -29,6 +29,8 @@ public class BlockService {
 		if (!"ANONYMOUS".equals(mode) && !"ALL".equals(mode)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 		accounts.findActiveAccountForUpdate(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 		var message = messages.findReceived(messageId, userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		if (message.senderId() == null)
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Guest diaries cannot be blocked by account");
 		var key = new BlockId(userId, message.senderId());
 		var block = blocks.findById(key).orElseGet(() -> new BlockEntity(userId, message.senderId(), mode, messageId));
 		if ("ALL".equals(block.mode()) && "ANONYMOUS".equals(mode))

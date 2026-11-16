@@ -67,7 +67,7 @@ CREATE INDEX ix_phone_bindings_user_history
 
 CREATE TABLE app.messages (
     id uuid PRIMARY KEY,
-    sender_id uuid NOT NULL REFERENCES app.users(id),
+    sender_id uuid REFERENCES app.users(id),
     recipient_id uuid REFERENCES app.users(id),
     pending_phone_hmac bytea,
     anonymous boolean NOT NULL DEFAULT false,
@@ -232,6 +232,8 @@ CREATE TABLE app.message_images (
 -- Entries exist only when the recipient chooses to publish a message.
 CREATE UNIQUE INDEX uq_messages_id_recipient ON app.messages (id, recipient_id);
 CREATE TABLE app.album_entries (
+	show_image boolean NOT NULL DEFAULT true,
+	show_text boolean NOT NULL DEFAULT true,
     owner_id uuid NOT NULL REFERENCES app.users(id),
     message_id uuid NOT NULL,
     show_sender_name boolean NOT NULL DEFAULT false,

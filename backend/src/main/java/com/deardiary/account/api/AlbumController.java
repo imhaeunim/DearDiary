@@ -27,13 +27,18 @@ public class AlbumController {
 	@Transactional
 	public void publish(@AuthenticationPrincipal UUID user, @PathVariable UUID id, @RequestBody PublishRequest request) {
 		lockOwner(user);
+		boolean showImage = request.showImage() == null || request.showImage();
+		boolean showText = request.showText() == null || request.showText();
+		boolean hasImage = jdbc.sql("SELECT EXISTS(SELECT 1 FROM app.message_images WHERE message_id=:id)").param("id", id).query(Boolean.class).single();
+		if (!hasImage) { showImage = false; showText = true; }
+		if (!showImage && !showText) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 		int changed = jdbc.sql("""
-			INSERT INTO app.album_entries(owner_id,message_id,show_sender_name,sort_order)
-			SELECT :user,m.id,:show,(SELECT COALESCE(MAX(sort_order),0)+1 FROM app.album_entries WHERE owner_id=:user)
+			INSERT INTO app.album_entries(owner_id,message_id,show_sender_name,show_image,show_text,sort_order)
+			SELECT :user,m.id,false,:image,:text,(SELECT COALESCE(MAX(sort_order),0)+1 FROM app.album_entries WHERE owner_id=:user)
 			FROM app.messages m JOIN app.users u ON u.id=m.recipient_id
 			WHERE m.id=:id AND m.recipient_id=:user AND m.recipient_deleted_at IS NULL AND u.status='ACTIVE'
-			ON CONFLICT(owner_id,message_id) DO UPDATE SET show_sender_name=excluded.show_sender_name
-			""").param("user",user).param("id",id).param("show",request.showSenderName()).update();
+			ON CONFLICT(owner_id,message_id) DO UPDATE SET show_sender_name=false,show_image=excluded.show_image,show_text=excluded.show_text
+			""").param("user",user).param("id",id).param("image",showImage).param("text",showText).update();
 		if (changed == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 	}
 	@DeleteMapping("/api/messages/{id}/album")
@@ -57,16 +62,16 @@ public class AlbumController {
 			} catch (RuntimeException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor"); }
 		}
 		List<OrderedEntry> found = jdbc.sql("""
-			SELECT m.id,m.body,CASE WHEN a.show_sender_name THEN m.sender_display_name ELSE NULL END,
-			m.created_at, EXISTS(SELECT 1 FROM app.message_images i WHERE i.message_id=m.id), a.sort_order, a.show_sender_name
+			SELECT m.id,CASE WHEN a.show_text THEN m.body ELSE '' END,
+			m.created_at, EXISTS(SELECT 1 FROM app.message_images i WHERE i.message_id=m.id), a.sort_order, a.show_image, a.show_text
 			FROM app.album_entries a JOIN app.messages m ON m.id=a.message_id
 			JOIN app.users u ON u.id=a.owner_id WHERE u.public_id=:publicId AND u.status='ACTIVE'
 			AND m.recipient_deleted_at IS NULL AND (a.sort_order > :order OR (a.sort_order = :order AND m.id > :afterId))
 			ORDER BY a.sort_order,m.id LIMIT 21
 			""").param("publicId",publicId).param("order",order).param("afterId",afterId).query((rs,n) -> {
 				UUID id = rs.getObject(1,UUID.class);
-				return new OrderedEntry(new Entry(id,rs.getString(2),rs.getString(3),rs.getObject(4,OffsetDateTime.class),
-					rs.getBoolean(5) ? "/api/profiles/" + normalizedPublicId + "/album/" + id + "/image" : null, rs.getBoolean(7)), rs.getLong(6));
+				return new OrderedEntry(new Entry(id,rs.getString(2),rs.getObject(3,OffsetDateTime.class),
+					rs.getBoolean(4) && rs.getBoolean(6) ? "/api/profiles/" + normalizedPublicId + "/album/" + id + "/image" : null, rs.getBoolean(4), rs.getBoolean(6), rs.getBoolean(7)), rs.getLong(5));
 			}).list();
 		List<OrderedEntry> page = found.subList(0, Math.min(20, found.size()));
 		String next = null;
@@ -118,17 +123,17 @@ public class AlbumController {
 			SELECT o.object_key,o.content_type FROM app.album_entries a JOIN app.users u ON u.id=a.owner_id
 			JOIN app.messages m ON m.id=a.message_id JOIN app.message_images i ON i.message_id=m.id
 			JOIN app.media_objects o ON o.id=i.media_id WHERE u.public_id=:publicId AND u.status='ACTIVE'
-			AND m.id=:id AND m.recipient_deleted_at IS NULL
+			AND m.id=:id AND m.recipient_deleted_at IS NULL AND a.show_image
 			""").param("publicId",publicId).param("id",messageId)
 			.query((rs,n)->new Metadata(rs.getString(1),rs.getString(2))).optional()
 			.orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(meta.type()))
 			.header("X-Content-Type-Options","nosniff").body(storage.get(meta.key()));
 	}
-	record PublishRequest(boolean showSenderName) {}
+	record PublishRequest(Boolean showImage, Boolean showText) {}
 	record MoveRequest(int position) {}
 	record Rank(long position,long total) {}
-	record Entry(UUID id,String body,String senderDisplayName,OffsetDateTime createdAt,String imageUrl,boolean showSenderName) {}
+	record Entry(UUID id,String body,OffsetDateTime createdAt,String imageUrl,boolean hasImage,boolean showImage,boolean showText) {}
 	record OrderedEntry(Entry entry,long order) {}
 	record AlbumPage(List<Entry> items,String nextCursor) {}
 	private record Metadata(String key,String type) {}

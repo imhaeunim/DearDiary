@@ -42,6 +42,20 @@ public class MessageImageService {
 			WHERE app.daily_image_send_counters.sent_count < 5
 			""").param("id", sender).param("day", LocalDate.now(ZoneId.of("Asia/Seoul"))).update();
 		if (changed == 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Daily image limit reached");
+		store(result, sender, image);
+		return result;
+	}
+
+	@Transactional
+	public MessageService.SendResult sendGuest(String recipient, String body, String displayName, boolean anonymous,
+		String requestKey, byte[] bytes) {
+		var image = processor.process(bytes);
+		var result = messages.sendAsGuest(recipient, body, displayName, anonymous, requestKey);
+		store(result, result.message().recipientId(), image);
+		return result;
+	}
+
+	private void store(MessageService.SendResult result, UUID owner, ImageProcessor.ProcessedImage image) {
 		UUID mediaId = UUID.randomUUID();
 		String objectKey = storage.key(mediaId);
 		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -53,11 +67,10 @@ public class MessageImageService {
 		});
 		storage.put(objectKey, image.bytes(), image.contentType());
 		jdbc.sql("INSERT INTO app.media_objects(id,owner_id,object_key,content_type,size_bytes,width,height) VALUES (:id,:owner,:key,:type,:size,:width,:height)")
-			.param("id", mediaId).param("owner", sender).param("key", objectKey).param("type", image.contentType())
+			.param("id", mediaId).param("owner", owner).param("key", objectKey).param("type", image.contentType())
 			.param("size", image.bytes().length).param("width", image.width()).param("height", image.height()).update();
 		jdbc.sql("INSERT INTO app.message_images(message_id,media_id) VALUES (:message,:media)")
 			.param("message", result.message().id()).param("media", mediaId).update();
-		return result;
 	}
 
 	public ImageFile privateImage(UUID userId, UUID messageId) {

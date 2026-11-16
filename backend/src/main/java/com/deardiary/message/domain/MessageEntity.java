@@ -14,7 +14,7 @@ import jakarta.persistence.Table;
 public class MessageEntity {
 	@Id
 	private UUID id;
-	@Column(name = "sender_id", nullable = false)
+	@Column(name = "sender_id")
 	private UUID senderId;
 	@Column(name = "recipient_id")
 	private UUID recipientId;

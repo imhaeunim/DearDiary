@@ -51,10 +51,10 @@ public interface MessageJpaRepository extends JpaRepository<MessageEntity, UUID>
 
 	@Query("""
 		select new com.deardiary.message.domain.MessageDetail(m.id, m.body,
-		case when m.anonymous = true then m.senderDisplayName else u.nickname end,
+		case when m.anonymous = true or u.id is null then m.senderDisplayName else u.nickname end,
 		m.anonymous, m.createdAt, m.readAt)
-		from MessageEntity m, UserEntity u where m.senderId = u.id
-		and m.id = :id and m.recipientId = :userId and m.recipientDeletedAt is null
+		from MessageEntity m left join UserEntity u on m.senderId = u.id
+		where m.id = :id and m.recipientId = :userId and m.recipientDeletedAt is null
 		""")
 	Optional<com.deardiary.message.domain.MessageDetail> findDetail(@Param("id") UUID id, @Param("userId") UUID userId);
 
@@ -67,18 +67,18 @@ public interface MessageJpaRepository extends JpaRepository<MessageEntity, UUID>
 
 	@Query("""
 		select new com.deardiary.message.domain.InboxMessage(m.id, m.body,
-		case when m.anonymous = true then m.senderDisplayName else u.nickname end, m.anonymous, m.createdAt, m.readAt)
-		from MessageEntity m, UserEntity u where m.senderId = u.id
-		and m.recipientId = :userId and m.recipientDeletedAt is null
+		case when m.anonymous = true or u.id is null then m.senderDisplayName else u.nickname end, m.anonymous, m.createdAt, m.readAt)
+		from MessageEntity m left join UserEntity u on m.senderId = u.id
+		where m.recipientId = :userId and m.recipientDeletedAt is null
 		order by m.createdAt desc, m.id desc
 		""")
 	List<InboxMessage> findInbox(@Param("userId") UUID userId, Pageable pageable);
 
 	@Query("""
 		select new com.deardiary.message.domain.InboxMessage(m.id, m.body,
-		case when m.anonymous = true then m.senderDisplayName else u.nickname end, m.anonymous, m.createdAt, m.readAt)
-		from MessageEntity m, UserEntity u where m.senderId = u.id
-		and m.recipientId = :userId and m.recipientDeletedAt is null
+		case when m.anonymous = true or u.id is null then m.senderDisplayName else u.nickname end, m.anonymous, m.createdAt, m.readAt)
+		from MessageEntity m left join UserEntity u on m.senderId = u.id
+		where m.recipientId = :userId and m.recipientDeletedAt is null
 		and (m.createdAt < :before or (m.createdAt = :before and m.id < :beforeId))
 		order by m.createdAt desc, m.id desc
 		""")

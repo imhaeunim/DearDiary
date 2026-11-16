@@ -48,6 +48,42 @@ class MessageIntegrationTest {
 	}
 
 	@Test
+	void inboxPaginatesGuestAndMemberDiariesTogether() throws Exception {
+		jdbc.sql("ALTER TABLE app.messages ALTER COLUMN sender_id DROP NOT NULL").update();
+		var receiver = signUp.signUp(new SignUpCommand("inboxpagesowner", "password123", "받는이", null));
+		var sender = signUp.signUp(new SignUpCommand("inboxpagessender", "password123", "보낸이", null));
+		jdbc.sql("UPDATE app.users SET public_id = 'inbox.pages' WHERE id = :id").param("id", receiver.id()).update();
+		for (int i = 0; i < 27; i++) messages.sendAsGuest("inbox.pages", "비회원 일기 " + i, "친구", "guest-page-" + i);
+		for (int i = 0; i < 13; i++) messages.send(sender.id(), null, "inbox.pages", "회원 일기 " + i, false, "member-page-" + i);
+		String first = mvc.perform(get("/api/messages/inbox").with(authentication(user(receiver.id()))))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(20))
+			.andExpect(jsonPath("$.nextCursor").isNotEmpty()).andReturn().getResponse().getContentAsString();
+		String cursor = com.jayway.jsonpath.JsonPath.read(first, "$.nextCursor");
+		mvc.perform(get("/api/messages/inbox").param("cursor", cursor).with(authentication(user(receiver.id()))))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(20))
+			.andExpect(jsonPath("$.nextCursor").doesNotExist());
+	}
+
+	@Test
+	void guestCanSendWithRequiredNameToMemberProfile() throws Exception {
+		jdbc.sql("ALTER TABLE app.messages ALTER COLUMN sender_id DROP NOT NULL").update();
+		var receiver = signUp.signUp(new SignUpCommand("guestreceiver", "password123", "수신", null));
+		jdbc.sql("UPDATE app.users SET public_id = 'guest.receiver' WHERE id = :id").param("id", receiver.id()).update();
+		mvc.perform(post("/api/messages/public")
+			.header("Idempotency-Key", "guest-diary").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"recipientPublicId\":\"guest.receiver\",\"body\":\"2026년에도 행복해\",\"senderName\":\"지나가던 친구\",\"anonymous\":true}"))
+			.andExpect(status().isCreated());
+		mvc.perform(get("/api/messages/inbox").with(authentication(user(receiver.id()))))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].senderDisplayName").value("지나가던 친구"))
+			.andExpect(jsonPath("$.items[0].anonymous").value(true));
+		mvc.perform(post("/api/messages/public")
+			.header("Idempotency-Key", "guest-no-name").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"recipientPublicId\":\"guest.receiver\",\"body\":\"안녕\",\"senderName\":\" \",\"anonymous\":true}"))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void signupWithoutPhoneAndSendOnlyToPublicId() throws Exception {
 		String response = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"loginId\":\"idonlysender\",\"password\":\"password123\",\"nickname\":\"발신\"}"))

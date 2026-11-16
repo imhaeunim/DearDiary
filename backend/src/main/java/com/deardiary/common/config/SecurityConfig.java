@@ -20,9 +20,10 @@ public class SecurityConfig {
 			.requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/profiles/*").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/profiles/*/album", "/api/profiles/*/album/*/image").permitAll()
+			.requestMatchers(HttpMethod.POST, "/api/messages/public").permitAll()
 			.requestMatchers("/api/auth/signup", "/api/auth/login", "/api/csrf").permitAll()
 			.anyRequest().authenticated())
-			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/signup"))
+			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/signup", "/api/messages/public"))
 			.exceptionHandling(exceptions -> exceptions
 				.authenticationEntryPoint(apiAuthenticationEntryPoint()).accessDeniedHandler(apiAccessDeniedHandler()));
 
