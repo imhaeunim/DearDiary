@@ -89,12 +89,12 @@ class MessageController {
 	}
 
 	@GetMapping("/{messageId}")
-	MessageView detail(@AuthenticationPrincipal UUID userId, @PathVariable UUID messageId) {
+	DetailView detail(@AuthenticationPrincipal UUID userId, @PathVariable UUID messageId) {
 		return view(service.detail(userId, messageId));
 	}
 
 	@PatchMapping("/{messageId}/read")
-	MessageView markRead(@AuthenticationPrincipal UUID userId, @PathVariable UUID messageId) {
+	DetailView markRead(@AuthenticationPrincipal UUID userId, @PathVariable UUID messageId) {
 		return view(service.markRead(userId, messageId));
 	}
 
@@ -133,8 +133,8 @@ class MessageController {
 		return new Inbox(page.stream().map(m -> new MessageView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(),m.readAt(),imageIds.contains(m.id()) ? imagePath(m.id()) : null)).toList(), next);
 	}
 
-	private MessageView view(com.deardiary.message.domain.MessageDetail m) {
-		return new MessageView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(),m.readAt(),imageUrl(m.id()));
+	private DetailView view(com.deardiary.message.domain.MessageDetail m) {
+		return new DetailView(m.id(),m.body(),m.senderDisplayName(),m.anonymous(),m.createdAt(),m.readAt(),imageUrl(m.id()),m.senderPublicId());
 	}
 	private String imageUrl(UUID id) { return images.hasImage(id) ? imagePath(id) : null; }
 	private String imagePath(UUID id) { return "/api/messages/" + id + "/image"; }
@@ -164,6 +164,7 @@ class MessageController {
 		@NotBlank @Size(max = 30) String senderName, @NotNull Boolean anonymous) {}
 	record SentMessage(UUID id, OffsetDateTime createdAt, boolean anonymous, String imageUrl) {}
 	record MessageView(UUID id, String body, String senderDisplayName, boolean anonymous, OffsetDateTime createdAt, OffsetDateTime readAt, String imageUrl) {}
+	record DetailView(UUID id, String body, String senderDisplayName, boolean anonymous, OffsetDateTime createdAt, OffsetDateTime readAt, String imageUrl, String senderPublicId) {}
 	record SentView(UUID id, String body, String senderDisplayName, boolean anonymous, OffsetDateTime createdAt, String imageUrl) {}
 	record Inbox(List<MessageView> items, String nextCursor) {}
 	record Sent(List<SentView> items, String nextCursor) {}

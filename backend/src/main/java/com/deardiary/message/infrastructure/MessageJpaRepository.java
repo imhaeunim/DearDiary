@@ -52,7 +52,8 @@ public interface MessageJpaRepository extends JpaRepository<MessageEntity, UUID>
 	@Query("""
 		select new com.deardiary.message.domain.MessageDetail(m.id, m.body,
 		case when m.anonymous = true or u.id is null then m.senderDisplayName else u.nickname end,
-		m.anonymous, m.createdAt, m.readAt)
+		m.anonymous, m.createdAt, m.readAt,
+		case when m.anonymous = false and u.status = 'ACTIVE' then u.publicId else null end)
 		from MessageEntity m left join UserEntity u on m.senderId = u.id
 		where m.id = :id and m.recipientId = :userId and m.recipientDeletedAt is null
 		""")
