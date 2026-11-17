@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
 	Optional<UserEntity> findByIdAndStatus(UUID id, String status);
 	Optional<UserEntity> findByPublicIdAndStatus(String publicId, String status);
+	boolean existsByPublicId(String publicId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select u from UserEntity u where u.id = :id")

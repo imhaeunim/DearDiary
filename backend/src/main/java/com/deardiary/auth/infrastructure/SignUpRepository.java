@@ -23,9 +23,13 @@ public class SignUpRepository {
 		this.phones = phones;
 	}
 
-	public void createUser(UUID userId, String nickname) {
-		users.saveAndFlush(new UserEntity(userId, nickname));
+	public void createUser(UUID userId, String nickname, String publicId) {
+		var user = new UserEntity(userId, nickname);
+		user.setPublicId(publicId);
+		users.saveAndFlush(user);
 	}
+
+	public boolean publicIdExists(String publicId) { return users.existsByPublicId(publicId); }
 
 	public void createCredentials(UUID userId, String loginId, String passwordHash) {
 		credentials.saveAndFlush(new PasswordCredentialEntity(userId, loginId, passwordHash));

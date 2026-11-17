@@ -40,12 +40,20 @@ class SignUpControllerTest {
 				{
 				  "loginId": "user123",
 				  "password": "password123",
-				  "nickname": "민준"
+				  "nickname": "민준",
+				  "publicId": "user123.public"
 				}
 				"""))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.loginId").value("user123"))
 			.andExpect(jsonPath("$.phoneNumber").doesNotExist());
+	}
+
+	@Test
+	void rejectsMissingPublicId() throws Exception {
+		mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"loginId\":\"user123\",\"password\":\"password123\",\"nickname\":\"민준\"}"))
+			.andExpect(status().isBadRequest());
 	}
 
 	@Test
@@ -56,7 +64,8 @@ class SignUpControllerTest {
 				{
 				  "loginId": "a",
 				  "password": "password123",
-				  "nickname": "민준"
+				  "nickname": "민준",
+				  "publicId": "user123.public"
 				}
 				"""))
 			.andExpect(status().isBadRequest());
@@ -65,7 +74,7 @@ class SignUpControllerTest {
 	@Test
 	void rejectsPhoneUntilPhoneSignupIsSupported() throws Exception {
 		mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"loginId\":\"user123\",\"password\":\"password123\",\"nickname\":\"민준\",\"phoneNumber\":\"01012345678\"}"))
+			.content("{\"loginId\":\"user123\",\"password\":\"password123\",\"nickname\":\"민준\",\"publicId\":\"user123.public\",\"phoneNumber\":\"01012345678\"}"))
 			.andExpect(status().isBadRequest());
 	}
 }

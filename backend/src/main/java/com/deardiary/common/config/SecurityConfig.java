@@ -21,7 +21,7 @@ public class SecurityConfig {
 			.requestMatchers(HttpMethod.GET, "/api/profiles/*").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/profiles/*/album", "/api/profiles/*/album/*/image").permitAll()
 			.requestMatchers(HttpMethod.POST, "/api/messages/public").permitAll()
-			.requestMatchers("/api/auth/signup", "/api/auth/login", "/api/csrf").permitAll()
+			.requestMatchers("/api/auth/signup", "/api/auth/signup/suggestion", "/api/auth/login", "/api/csrf").permitAll()
 			.anyRequest().authenticated())
 			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/signup", "/api/messages/public"))
 			.exceptionHandling(exceptions -> exceptions

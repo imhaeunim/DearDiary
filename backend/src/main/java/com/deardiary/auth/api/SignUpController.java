@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Null;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -36,9 +37,15 @@ class SignUpController {
 			request.loginId(),
 			request.password(),
 			request.nickname(),
-			request.phoneNumber()
+			request.phoneNumber(),
+			request.publicId()
 		));
 		return Response.from(account);
+	}
+
+	@GetMapping("/suggestion")
+	Suggestion suggestPublicId() {
+		return new Suggestion(signUpService.suggestPublicId());
 	}
 
 	record Request(
@@ -51,10 +58,15 @@ class SignUpController {
 		@NotBlank
 		@Size(max = 30)
 		String nickname,
+		@NotBlank
+		@Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9._-]{3,29}$")
+		String publicId,
 		@Null
 		String phoneNumber
 	) {
 	}
+
+	record Suggestion(String publicId) {}
 
 	record Response(UUID id, String loginId, String nickname, String role) {
 

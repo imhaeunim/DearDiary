@@ -7,6 +7,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 class SignUpConflictException extends RuntimeException {
 
 	SignUpConflictException() {
-		super("The login ID or phone number is already in use");
+		super("The login ID, public ID, or phone number is already in use");
 	}
 }

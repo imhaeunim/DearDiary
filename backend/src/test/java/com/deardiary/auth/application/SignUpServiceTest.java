@@ -68,7 +68,7 @@ class SignUpServiceTest {
 		assertThat(account.nickname()).isEqualTo("새 사용자");
 		assertThat(account.phoneNumber()).isEqualTo("+821012345678");
 		ArgumentCaptor<UUID> id = ArgumentCaptor.forClass(UUID.class);
-		verify(repository).createUser(id.capture(), org.mockito.ArgumentMatchers.eq("새 사용자"));
+		verify(repository).createUser(id.capture(), org.mockito.ArgumentMatchers.eq("새 사용자"), any(String.class));
 		verify(repository).createCredentials(id.getValue(), "user.name", "password-hash");
 		verify(repository).createUnverifiedPhone(id.getValue(), protectedPhone);
 		verify(pendingMessages).lockPhone(protectedPhone.hmac());

@@ -3,6 +3,7 @@ package com.deardiary.auth.application;
 import com.deardiary.auth.domain.SignUpCommand;
 import com.deardiary.auth.domain.SignedUpAccount;
 import com.deardiary.auth.infrastructure.SignUpRepository;
+import com.deardiary.account.application.CurrentAccountService;
 import com.deardiary.message.application.PendingMessageDelivery;
 
 import java.nio.charset.StandardCharsets;
@@ -48,6 +49,7 @@ public class SignUpService {
 	public SignedUpAccount signUp(SignUpCommand command) {
 		String loginId = command.loginId().trim().toLowerCase(Locale.ROOT);
 		String nickname = command.nickname().trim();
+		String publicId = CurrentAccountService.normalizePublicId(command.publicId());
 		String phoneNumber = null;
 		if (command.phoneNumber() != null) {
 			try {
@@ -64,7 +66,7 @@ public class SignUpService {
 		var protectedPhone = phoneNumber == null ? null : phoneProtector.protect(phoneNumber);
 		if (protectedPhone != null) pendingMessages.lockPhone(protectedPhone.hmac());
 		try {
-			repository.createUser(userId, nickname);
+			repository.createUser(userId, nickname, publicId);
 			repository.createCredentials(userId, loginId, passwordEncoder.encode(command.password()));
 			if (protectedPhone != null) repository.createUnverifiedPhone(userId, protectedPhone);
 			if (protectedPhone != null && unverifiedPhonePolicy.allowForLocalTesting()) {
@@ -76,5 +78,14 @@ public class SignUpService {
 		}
 
 		return new SignedUpAccount(userId, loginId, nickname, phoneNumber, "USER");
+	}
+
+	@Transactional(readOnly = true)
+	public String suggestPublicId() {
+		String candidate;
+		do {
+			candidate = "diary" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+		} while (repository.publicIdExists(candidate));
+		return candidate;
 	}
 }
