@@ -54,13 +54,13 @@ class ImageMessageIntegrationTest {
 		String messageId = null;
 		for (int i=0;i<5;i++) {
 			var response = mvc.perform(multipart("/api/messages").file(new MockMultipartFile("image","photo.jpg","image/jpeg",photo))
-				.param("recipientPublicId",publicId).param("body","hello").param("anonymous","true")
+				.param("recipientPublicId",publicId).param("body","hello").param("anonymous","true").param("senderName","친구")
 				.header("Idempotency-Key","photo-"+i).with(authentication(user(sender.id()))).with(csrf()))
 				.andExpect(status().isCreated()).andExpect(jsonPath("$.imageUrl").isNotEmpty()).andReturn().getResponse().getContentAsString();
 			if (i==0) messageId = com.jayway.jsonpath.JsonPath.read(response,"$.id");
 		}
 		mvc.perform(multipart("/api/messages").file(new MockMultipartFile("image","photo.jpg","image/jpeg",photo))
-			.param("recipientPublicId",publicId).param("body","hello").param("anonymous","true")
+			.param("recipientPublicId",publicId).param("body","hello").param("anonymous","true").param("senderName","친구")
 			.header("Idempotency-Key","photo-0").with(authentication(user(sender.id()))).with(csrf())).andExpect(status().isOk());
 		mvc.perform(get("/api/messages/"+messageId+"/image").with(authentication(user(stranger.id())))).andExpect(status().isNotFound());
 		mvc.perform(get("/api/messages/"+messageId+"/image").with(authentication(user(receiver.id())))).andExpect(status().isOk());
@@ -74,11 +74,11 @@ class ImageMessageIntegrationTest {
 		mvc.perform(put("/api/messages/"+messageId+"/album").with(authentication(user(receiver.id()))).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"showSenderName\":true}")).andExpect(status().isOk());
 		mvc.perform(get("/api/profiles/"+publicId+"/album")).andExpect(status().isOk())
-			.andExpect(jsonPath("$.items[0].senderDisplayName").value("익명"));
+			.andExpect(jsonPath("$.items[0].senderDisplayName").doesNotExist());
 		mvc.perform(delete("/api/messages/"+messageId+"/album").with(authentication(user(receiver.id()))).with(csrf())).andExpect(status().isNoContent());
 		mvc.perform(get("/api/profiles/"+publicId+"/album/"+messageId+"/image")).andExpect(status().isNotFound());
 		mvc.perform(multipart("/api/messages").file(new MockMultipartFile("image","photo.jpg","image/jpeg",photo))
-			.param("recipientPublicId",publicId).param("body","hello").param("anonymous","true")
+			.param("recipientPublicId",publicId).param("body","hello").param("anonymous","true").param("senderName","친구")
 			.header("Idempotency-Key","photo-6").with(authentication(user(sender.id()))).with(csrf())).andExpect(status().isTooManyRequests());
 	}
 	private UUID anyStringUuid() { return org.mockito.ArgumentMatchers.any(UUID.class); }

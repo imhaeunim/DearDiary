@@ -63,7 +63,7 @@ class PublicProfileIntegrationTest {
 		var sender = signUp.signUp(new SignUpCommand("settingssender", "password123", "발신자", null));
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "settings-test").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPublicId\":\"settings.owner\",\"body\":\"안녕\",\"anonymous\":true}"))
+			.content("{\"recipientPublicId\":\"settings.owner\",\"body\":\"안녕\",\"anonymous\":true,\"senderName\":\"친구\"}"))
 			.andExpect(status().isNotFound());
 		mvc.perform(put("/api/me/settings").with(authentication(user(account.id()))).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"   \",\"acceptsMessages\":true}"))
@@ -109,7 +109,7 @@ class PublicProfileIntegrationTest {
 			.andExpect(jsonPath("$.id").doesNotExist()).andExpect(jsonPath("$.phoneNumber").doesNotExist());
 		mvc.perform(get("/api/me").with(authentication(user(recipient.id()))))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello.user"));
-		String body = "{\"recipientPublicId\":\"@HELLO.USER\",\"body\":\"안녕\",\"anonymous\":true}";
+		String body = "{\"recipientPublicId\":\"@HELLO.USER\",\"body\":\"안녕\",\"anonymous\":true,\"senderName\":\"친구\"}";
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "public-message-1").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isCreated());
@@ -118,7 +118,7 @@ class PublicProfileIntegrationTest {
 			.andExpect(status().isOk());
 		mvc.perform(get("/api/messages/inbox").with(authentication(user(recipient.id()))))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
-			.andExpect(jsonPath("$.items[0].senderDisplayName").value("익명"))
+			.andExpect(jsonPath("$.items[0].senderDisplayName").value("친구"))
 			.andExpect(jsonPath("$.items[0].senderId").doesNotExist());
 		mvc.perform(put("/api/me/public-id").with(authentication(user(recipient.id()))).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"another.id\"}"))

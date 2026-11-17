@@ -28,7 +28,7 @@ class MessageProductionPolicyTest {
 	@Test
 	void doesNotDeliverPendingMessageOnUnverifiedSignup() {
 		var sender = signUp.signUp(new SignUpCommand("prodfrom", "password123", "발신", "01050505050"));
-		var sent = messages.send(sender.id(), "01060606060", "hello", true, "prod-test");
+		var sent = messages.send(sender.id(), "01060606060", null, "hello", true, "친구", "prod-test");
 		assertThat(sent.message().recipientId()).isNull();
 		var recipient = signUp.signUp(new SignUpCommand("prodto", "password123", "수신", "01060606060"));
 		assertThat(messages.inbox(recipient.id(), null, null, 20)).isEmpty();

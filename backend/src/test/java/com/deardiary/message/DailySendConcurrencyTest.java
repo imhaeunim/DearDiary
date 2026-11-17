@@ -36,7 +36,7 @@ class DailySendConcurrencyTest {
 		String target = phone.equals("01099998888") ? "01099998887" : "01099998888";
 		var executor = Executors.newFixedThreadPool(2);
 		try {
-			for (int i = 0; i < 29; i++) messages.send(sender.id(), target, "message", true, "initial-" + i);
+			for (int i = 0; i < 29; i++) messages.send(sender.id(), target, null, "message", true, "친구", "initial-" + i);
 			var start = new CountDownLatch(1);
 			var first = executor.submit(() -> sendAfter(start, sender.id(), target, "parallel-a"));
 			var second = executor.submit(() -> sendAfter(start, sender.id(), target, "parallel-b"));
@@ -58,7 +58,7 @@ class DailySendConcurrencyTest {
 	private int sendAfter(CountDownLatch start, UUID sender, String phone, String key) throws InterruptedException {
 		if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
 		try {
-			messages.send(sender, phone, "message", true, key);
+			messages.send(sender, phone, null, "message", true, "친구", key);
 			return 201;
 		} catch (ResponseStatusException exception) {
 			return exception.getStatusCode().value();
