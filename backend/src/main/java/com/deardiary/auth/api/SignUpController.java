@@ -59,7 +59,7 @@ class SignUpController {
 		@Size(max = 30)
 		String nickname,
 		@NotBlank
-		@Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9._-]{3,29}$")
+		@Pattern(regexp = "^[A-Za-z]{4,30}$")
 		String publicId,
 		@Null
 		String phoneNumber

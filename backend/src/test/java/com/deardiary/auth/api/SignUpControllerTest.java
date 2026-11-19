@@ -41,12 +41,21 @@ class SignUpControllerTest {
 				  "loginId": "user123",
 				  "password": "password123",
 				  "nickname": "민준",
-				  "publicId": "user123.public"
+				  "publicId": "userpublic"
 				}
 				"""))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.loginId").value("user123"))
 			.andExpect(jsonPath("$.phoneNumber").doesNotExist());
+	}
+
+	@Test
+	void rejectsPublicIdsContainingDigitsPunctuationOrKorean() throws Exception {
+		for (String publicId : new String[] { "hello1", "hello.user", "안녕하세요" }) {
+			mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"loginId\":\"user123\",\"password\":\"password123\",\"nickname\":\"민준\",\"publicId\":\"" + publicId + "\"}"))
+				.andExpect(status().isBadRequest());
+		}
 	}
 
 	@Test
@@ -65,7 +74,7 @@ class SignUpControllerTest {
 				  "loginId": "a",
 				  "password": "password123",
 				  "nickname": "민준",
-				  "publicId": "user123.public"
+				  "publicId": "userpublic"
 				}
 				"""))
 			.andExpect(status().isBadRequest());
@@ -74,7 +83,7 @@ class SignUpControllerTest {
 	@Test
 	void rejectsPhoneUntilPhoneSignupIsSupported() throws Exception {
 		mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"loginId\":\"user123\",\"password\":\"password123\",\"nickname\":\"민준\",\"publicId\":\"user123.public\",\"phoneNumber\":\"01012345678\"}"))
+			.content("{\"loginId\":\"user123\",\"password\":\"password123\",\"nickname\":\"민준\",\"publicId\":\"userpublic\",\"phoneNumber\":\"01012345678\"}"))
 			.andExpect(status().isBadRequest());
 	}
 }

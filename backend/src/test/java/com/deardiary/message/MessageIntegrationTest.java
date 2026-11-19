@@ -86,7 +86,7 @@ class MessageIntegrationTest {
 	@Test
 	void signupWithoutPhoneAndSendOnlyToPublicId() throws Exception {
 		String response = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"loginId\":\"idonlysender\",\"password\":\"password123\",\"nickname\":\"발신\",\"publicId\":\"idonly.sender\"}"))
+			.content("{\"loginId\":\"idonlysender\",\"password\":\"password123\",\"nickname\":\"발신\",\"publicId\":\"idonlysender\"}"))
 			.andExpect(status().isCreated()).andExpect(jsonPath("$.phoneNumber").doesNotExist())
 			.andReturn().getResponse().getContentAsString();
 		UUID sender = UUID.fromString(com.jayway.jsonpath.JsonPath.read(response, "$.id"));

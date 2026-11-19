@@ -39,13 +39,21 @@ public class CurrentAccountService {
 
 	@Transactional
 	public Account setPublicId(UUID userId, String publicId) {
-		String normalized = normalizePublicId(publicId);
+		String normalized = normalizeNewPublicId(publicId);
 		try {
 			return accounts.setPublicId(userId, normalized)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 		} catch (DataIntegrityViolationException exception) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Public ID already in use");
 		}
+	}
+
+	public static String normalizeNewPublicId(String input) {
+		if (input != null && input.startsWith("@")) input = input.substring(1);
+		if (input == null || !input.matches("^[A-Za-z]{4,30}$")) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Public ID must contain only English letters");
+		}
+		return input.toLowerCase(Locale.ROOT);
 	}
 
 	public static String normalizePublicId(String input) {

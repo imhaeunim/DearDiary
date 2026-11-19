@@ -18,8 +18,8 @@ class PublicProfileController {
 	Profile profile(@PathVariable String publicId) {
 		var account = accounts.findByPublicId(publicId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-		return new Profile(account.publicId(), account.nickname());
+		return new Profile(account.publicId(), account.nickname(), account.acceptsMessages());
 	}
 
-	record Profile(String publicId, String nickname) {}
+	record Profile(String publicId, String nickname, boolean acceptsMessages) {}
 }

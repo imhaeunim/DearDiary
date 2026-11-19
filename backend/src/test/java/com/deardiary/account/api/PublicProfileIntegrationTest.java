@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
@@ -39,6 +40,7 @@ class PublicProfileIntegrationTest {
 	@Autowired private MockMvc mvc;
 	@Autowired private SignUpService signUp;
 	@Autowired private OAuthAccountRepository oauthAccounts;
+	@Autowired private JdbcClient jdbc;
 
 	private UsernamePasswordAuthenticationToken user(UUID id) {
 		return UsernamePasswordAuthenticationToken.authenticated(id, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
@@ -59,11 +61,13 @@ class PublicProfileIntegrationTest {
 		mvc.perform(get("/api/me").with(authentication(user(account.id()))))
 			.andExpect(jsonPath("$.nickname").value("새 이름")).andExpect(jsonPath("$.acceptsMessages").value(false));
 		mvc.perform(put("/api/me/public-id").with(authentication(user(account.id()))).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"settings.owner\"}")).andExpect(status().isOk());
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"settingsowner\"}")).andExpect(status().isOk());
+		mvc.perform(get("/api/profiles/settingsowner")).andExpect(status().isOk())
+			.andExpect(jsonPath("$.nickname").value("새 이름")).andExpect(jsonPath("$.acceptsMessages").value(false));
 		var sender = signUp.signUp(new SignUpCommand("settingssender", "password123", "발신자", null));
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "settings-test").contentType(MediaType.APPLICATION_JSON)
-			.content("{\"recipientPublicId\":\"settings.owner\",\"body\":\"안녕\",\"anonymous\":true,\"senderName\":\"친구\"}"))
+			.content("{\"recipientPublicId\":\"settingsowner\",\"body\":\"안녕\",\"anonymous\":true,\"senderName\":\"친구\"}"))
 			.andExpect(status().isNotFound());
 		mvc.perform(put("/api/me/settings").with(authentication(user(account.id()))).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"   \",\"acceptsMessages\":true}"))
@@ -102,14 +106,14 @@ class PublicProfileIntegrationTest {
 		var sender = signUp.signUp(new SignUpCommand("pubsender", "password123", "발신자", "01011110001"));
 		var recipient = signUp.signUp(new SignUpCommand("pubreceiver", "password123", "수신자", "01011110002"));
 		mvc.perform(put("/api/me/public-id").with(authentication(user(recipient.id()))).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"@Hello.User\"}"))
-			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello.user"));
-		mvc.perform(get("/api/profiles/hello.user"))
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"@HelloUser\"}"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hellouser"));
+		mvc.perform(get("/api/profiles/hellouser"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("수신자"))
 			.andExpect(jsonPath("$.id").doesNotExist()).andExpect(jsonPath("$.phoneNumber").doesNotExist());
 		mvc.perform(get("/api/me").with(authentication(user(recipient.id()))))
-			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello.user"));
-		String body = "{\"recipientPublicId\":\"@HELLO.USER\",\"body\":\"안녕\",\"anonymous\":true,\"senderName\":\"친구\"}";
+			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hellouser"));
+		String body = "{\"recipientPublicId\":\"@HELLOUSER\",\"body\":\"안녕\",\"anonymous\":true,\"senderName\":\"친구\"}";
 		mvc.perform(post("/api/messages").with(authentication(user(sender.id()))).with(csrf())
 			.header("Idempotency-Key", "public-message-1").contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isCreated());
@@ -121,11 +125,26 @@ class PublicProfileIntegrationTest {
 			.andExpect(jsonPath("$.items[0].senderDisplayName").value("친구"))
 			.andExpect(jsonPath("$.items[0].senderId").doesNotExist());
 		mvc.perform(put("/api/me/public-id").with(authentication(user(recipient.id()))).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"another.id\"}"))
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"anotherid\"}"))
 			.andExpect(status().isOk());
-		mvc.perform(get("/api/profiles/hello.user")).andExpect(status().isNotFound());
+		mvc.perform(get("/api/profiles/hellouser")).andExpect(status().isNotFound());
 		mvc.perform(get("/api/messages/inbox").with(authentication(user(recipient.id()))))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1));
+	}
+
+	@Test
+	void legacyPublicIdsRemainFindableAndNewIdsMustUseEnglishLetters() throws Exception {
+		var account = signUp.signUp(new SignUpCommand("legacyiduser", "password123", "기존 사용자", null));
+		jdbc.sql("UPDATE app.users SET public_id = 'legacy.id123' WHERE id = :id").param("id", account.id()).update();
+		mvc.perform(get("/api/profiles/legacy.id123"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("기존 사용자"))
+			.andExpect(jsonPath("$.acceptsMessages").value(true));
+		for (String invalid : List.of("hello1", "hello.user", "안녕하세요")) {
+			mvc.perform(put("/api/me/public-id").with(authentication(user(account.id()))).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"" + invalid + "\"}"))
+				.andExpect(status().isBadRequest());
+		}
+		mvc.perform(get("/api/profiles/legacy.id123")).andExpect(status().isOk());
 	}
 
 	@Test
@@ -133,13 +152,13 @@ class PublicProfileIntegrationTest {
 		var first = signUp.signUp(new SignUpCommand("idowner1", "password123", "사용자1", "01011110003"));
 		var second = signUp.signUp(new SignUpCommand("idowner2", "password123", "사용자2", "01011110004"));
 		mvc.perform(put("/api/me/public-id").with(authentication(user(first.id()))).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"same.id\"}"))
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"sameid\"}"))
 			.andExpect(status().isOk());
 		mvc.perform(put("/api/me/public-id").with(authentication(user(second.id()))).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"bad!\"}"))
 			.andExpect(status().isBadRequest());
 		mvc.perform(put("/api/me/public-id").with(authentication(user(second.id()))).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"SAME.ID\"}"))
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"SAMEID\"}"))
 			.andExpect(status().isConflict());
 	}
 

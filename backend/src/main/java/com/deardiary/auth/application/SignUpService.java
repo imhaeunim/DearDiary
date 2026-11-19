@@ -49,7 +49,7 @@ public class SignUpService {
 	public SignedUpAccount signUp(SignUpCommand command) {
 		String loginId = command.loginId().trim().toLowerCase(Locale.ROOT);
 		String nickname = command.nickname().trim();
-		String publicId = CurrentAccountService.normalizePublicId(command.publicId());
+		String publicId = CurrentAccountService.normalizeNewPublicId(command.publicId());
 		String phoneNumber = null;
 		if (command.phoneNumber() != null) {
 			try {
@@ -84,7 +84,7 @@ public class SignUpService {
 	public String suggestPublicId() {
 		String candidate;
 		do {
-			candidate = "diary" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+			candidate = SignUpCommand.generatePublicId();
 		} while (repository.publicIdExists(candidate));
 		return candidate;
 	}
