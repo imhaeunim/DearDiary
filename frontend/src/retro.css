@@ -428,3 +428,11 @@ body, button, input, textarea, select { font-family: 'Noto Sans KR', sans-serif;
 
 .topbar .logout-button { min-height: 28px; margin-left: 10px; padding: 3px 8px; font-size: 10px; }
 @media (max-width: 700px) { .topbar .logout-button { min-height: 26px; margin-left: 6px; padding: 3px 6px; font-size: 9px; } }
+
+.recipient-check-row { display: flex; align-items: stretch; gap: 10px; }
+.recipient-check-row .recipient-input { flex: 1; min-width: 0; }
+.recipient-check-row .recipient-check { flex: none; min-height: 42px; padding: 6px 16px; font-size: 12px; white-space: nowrap; }
+
+.recipient-identity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.recipient-identity strong { color: var(--pixel-ink); font-size: 16px; overflow-wrap: anywhere; }
+.recipient-lock .recipient-identity span { color: #887867; font-size: 11px; overflow-wrap: anywhere; }
