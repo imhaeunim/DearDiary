@@ -1,6 +1,7 @@
 package com.deardiary.auth.api;
 
 import com.deardiary.auth.application.KakaoAccountService;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +20,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.util.StringUtils;
 
@@ -56,7 +58,7 @@ public class KakaoLoginConfig {
 
 	@Bean
 	AuthenticationSuccessHandler kakaoSuccessHandler(KakaoAccountService accounts,
-		HttpSessionOAuth2AuthorizedClientRepository authorizedClients) {
+		HttpSessionOAuth2AuthorizedClientRepository authorizedClients, @Value("${kakao.redirect-uri}") String redirectUri) {
 		return (request, response, authentication) -> {
 			try {
 				OAuth2User user = (OAuth2User) authentication.getPrincipal();
@@ -71,14 +73,26 @@ public class KakaoLoginConfig {
 				context.setAuthentication(principal);
 				SecurityContextHolder.setContext(context);
 				new HttpSessionSecurityContextRepository().saveContext(context, request, response);
-				response.sendRedirect(request.getContextPath() + "/?kakao=success");
+				response.sendRedirect(frontendRedirect(redirectUri, "success"));
 			} catch (RuntimeException exception) {
 				authorizedClients.removeAuthorizedClient("kakao", authentication, request, response);
 				SecurityContextHolder.clearContext();
 				if (request.getSession(false) != null) request.getSession(false).invalidate();
-				response.sendRedirect(request.getContextPath() + "/?kakao=error");
+				response.sendRedirect(frontendRedirect(redirectUri, "error"));
 			}
 		};
+	}
+
+	@Bean
+	AuthenticationFailureHandler kakaoFailureHandler(@Value("${kakao.redirect-uri}") String redirectUri) {
+		return (request, response, exception) -> response.sendRedirect(frontendRedirect(redirectUri, "error"));
+	}
+
+	private static String frontendRedirect(String redirectUri, String status) {
+		URI uri = URI.create(redirectUri);
+		if (uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())))
+			throw new IllegalArgumentException("Kakao redirect URI must be an absolute HTTP URL");
+		return uri.getScheme() + "://" + uri.getRawAuthority() + "/?kakao=" + status;
 	}
 
 	private static String nickname(Map<String, Object> attributes) {

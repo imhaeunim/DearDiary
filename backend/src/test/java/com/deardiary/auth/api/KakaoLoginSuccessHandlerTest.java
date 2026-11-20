@@ -37,10 +37,10 @@ class KakaoLoginSuccessHandlerTest {
 		var auth = UsernamePasswordAuthenticationToken.authenticated(user, null, List.of());
 		var request = new MockHttpServletRequest();
 		var response = new MockHttpServletResponse();
-		config.kakaoSuccessHandler(accounts, clients).onAuthenticationSuccess(request, response, auth);
+		config.kakaoSuccessHandler(accounts, clients, "http://localhost:5173/login/oauth2/code/kakao").onAuthenticationSuccess(request, response, auth);
 		SecurityContext context = (SecurityContext) request.getSession().getAttribute("SPRING_SECURITY_CONTEXT");
 		assertThat(context.getAuthentication().getPrincipal()).isEqualTo(userId);
-		assertThat(response.getRedirectedUrl()).isEqualTo("/?kakao=success");
+		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:5173/?kakao=success");
 		verify(clients).removeAuthorizedClient("kakao", auth, request, response);
 	}
 
@@ -52,8 +52,8 @@ class KakaoLoginSuccessHandlerTest {
 		var request = new MockHttpServletRequest();
 		request.getSession();
 		var response = new MockHttpServletResponse();
-		config.kakaoSuccessHandler(accounts, clients).onAuthenticationSuccess(request, response, auth);
-		assertThat(response.getRedirectedUrl()).isEqualTo("/?kakao=error");
+		config.kakaoSuccessHandler(accounts, clients, "http://localhost:5173/login/oauth2/code/kakao").onAuthenticationSuccess(request, response, auth);
+		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:5173/?kakao=error");
 		assertThat(request.getSession(false)).isNull();
 		assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
 	}

@@ -44,6 +44,6 @@ class KakaoOAuthIntegrationTest {
 		var cookie = result.getResponse().getCookie("SESSION");
 		assertThat(cookie).isNotNull();
 		mvc.perform(get("/login/oauth2/code/kakao").cookie(cookie).param("code", "fake").param("state", "wrong"))
-			.andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/?kakao=error"));
+			.andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("http://localhost:5173/?kakao=error"));
 	}
 }

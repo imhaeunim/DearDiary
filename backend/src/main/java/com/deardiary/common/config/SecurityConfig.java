@@ -14,6 +14,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 
 @Configuration
 public class SecurityConfig {
@@ -22,7 +23,8 @@ public class SecurityConfig {
 	SecurityFilterChain securityFilterChain(HttpSecurity http,
 		ObjectProvider<ClientRegistrationRepository> registrations,
 		ObjectProvider<HttpSessionOAuth2AuthorizedClientRepository> authorizedClients,
-		ObjectProvider<AuthenticationSuccessHandler> kakaoSuccessHandler) throws Exception {
+		ObjectProvider<AuthenticationSuccessHandler> kakaoSuccessHandler,
+		ObjectProvider<AuthenticationFailureHandler> kakaoFailureHandler) throws Exception {
 		http.authorizeHttpRequests(authorize -> authorize
 			.requestMatchers("/error", "/actuator/health", "/actuator/health/**").permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/profiles/*").permitAll()
@@ -41,7 +43,7 @@ public class SecurityConfig {
 			http.oauth2Login(oauth -> oauth.clientRegistrationRepository(registrations.getObject())
 				.authorizedClientRepository(authorizedClients.getObject())
 				.successHandler(kakaoSuccessHandler.getObject())
-				.failureUrl("/?kakao=error"));
+				.failureHandler(kakaoFailureHandler.getObject()));
 		}
 		return http.build();
 	}
