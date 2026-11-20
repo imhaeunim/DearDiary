@@ -62,7 +62,7 @@ button, input, textarea, select { color: #31241d; }
 .public-tile p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .public-tile small { margin-top: auto; }
 .public-album .empty { margin: 12px 0; background: #fff8e8; }
-.diary-book-area .album-pagination { color: #31241d; gap: 45px; margin-top: 15px; font: 700 14px inherit; }
+.diary-book-area .album-pagination { color: #31241d; gap: 45px; margin-top: 15px; font-size: 14px; font-weight: 700; }
 .diary-book-area .album-arrow { border: 0; background: transparent; color: #b72b24; font-size: 27px; }
 .swipe-hint { margin: 0; color: #31241d; text-align: center; font-size: 11px; }
 .diary-write-cta { display: flex; width: min(100%, 340px); justify-content: center; margin: 20px auto 0; }
@@ -73,7 +73,7 @@ button, input, textarea, select { color: #31241d; }
 .cover-book { display: flex; flex-direction: column; text-align: left; width: 220px; height: 275px; margin: 35px auto; padding: 25px; background: #3b5d45; color: #fff8e8; border: 8px solid #577458; border-radius: 8px; box-shadow: -7px 0 #2b4a35, 4px 8px 0 #d0bb90; }
 .cover-book > span { font-weight: 700; }.cover-book > strong { font-size: 39px; }.cover-book > small { margin-top: 12px; }.cover-book > div { margin-top: auto; padding: 10px; background: #fff8e8; color: #31241d; font-weight: 700; }.cover-book > div small { color: #b72b24; font-size: 9px; }
 .cover-open { justify-content: center; width: min(100%, 340px); }
-.brand { font-family: 'DM Sans', 'Noto Sans KR', sans-serif; letter-spacing: -.04em; }
+.brand { font-family: 'Noto Sans KR', sans-serif; letter-spacing: -.04em; }
 .brand small { color: #66594c; letter-spacing: 0; }
 .auth-story > p, .card-top p, .auth-switch { color: #66594c; }
 .form-stack input::placeholder, .diary-body-input::placeholder { color: #766b5c; opacity: 1; }
@@ -426,6 +426,20 @@ body, button, input, textarea, select { font-family: 'Noto Sans KR', sans-serif;
   .auth-story { min-height: 190px; }
 }
 
+/* Retro postcard wordmark and clean, angular navigation artwork. */
+.brand { display: inline-flex; align-items: center; max-width: 100%; }
+.brand-wordmark { display: block; width: 190px; max-width: 100%; height: auto; }
+.retro-icon { display: block; flex: none; }
+.auth-postage { width: 220px; }
+.auth-postage .retro-icon { width: 100%; height: auto; }
+.empty-icon { display: grid; place-items: center; }
+.sent-confirmation-stamp { display: grid; place-items: center; }
+.sent-confirmation-stamp .retro-icon { width: 100%; height: 100%; }
+@media (max-width: 700px) {
+  .brand-wordmark { width: 158px; }
+  .auth-postage { width: 116px; }
+}
+
 .topbar .logout-button { min-height: 28px; margin-left: 10px; padding: 3px 8px; font-size: 10px; }
 @media (max-width: 700px) { .topbar .logout-button { min-height: 26px; margin-left: 6px; padding: 3px 6px; font-size: 9px; } }
 
@@ -436,3 +450,146 @@ body, button, input, textarea, select { font-family: 'Noto Sans KR', sans-serif;
 .recipient-identity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .recipient-identity strong { color: var(--pixel-ink); font-size: 16px; overflow-wrap: anywhere; }
 .recipient-lock .recipient-identity span { color: #887867; font-size: 11px; overflow-wrap: anywhere; }
+
+.signup-id-row { display: flex; gap: 10px; align-items: stretch; }
+.signup-id-row > input, .signup-id-row > .public-id-input { flex: 1; min-width: 0; }
+.signup-id-row > button { flex: none; padding: 6px 12px; font-size: 11px; white-space: nowrap; }
+
+/* The wordmark and navigation stay light and legible on all screen sizes. */
+.brand-wordmark { width: 220px; max-width: 100%; height: 58px; object-fit: cover; }
+.side-nav svg, .mobile-nav svg { flex: none; }
+.side-note p { margin: 0; }
+@media (max-width: 700px) {
+  .brand-wordmark { width: 180px; height: 48px; }
+  .auth-story { min-height: 0; padding-right: 0; }
+}
+
+/* Figma-inspired scrapbook colors: cream paper, blue diary and pink letter pages. */
+:root {
+  --pixel-ink: #31241d;
+  --pixel-red: #b72b24;
+  --pixel-paper: #fff8e8;
+  --pixel-cream: #f8ebcf;
+  --pixel-blue: #78b1c1;
+  --pixel-pink: #f394a7;
+  --pixel-yellow: #f8c742;
+  --pixel-green: #a9c9a1;
+  --pixel-shadow: #aa876b;
+}
+body, .workspace, .main-shell { background: var(--pixel-cream); color: var(--pixel-ink); }
+.auth-page, .auth-page.is-login { background: var(--pixel-cream); }
+.auth-page.is-signup { background: var(--pixel-pink); }
+.auth-header { border-color: #aa8f76; }
+.auth-card, .profile-card, .letter-detail, .diary-editor, .empty, .manager-selection, .album-dialog, .memory-dialog {
+  background: var(--pixel-paper);
+  border: 1px solid var(--pixel-ink);
+  box-shadow: 4px 4px 0 #aa876b66;
+}
+.primary, .outline { border: 1px solid var(--pixel-ink); border-radius: 24px; box-shadow: none; }
+.primary { background: var(--pixel-red); color: #fffdf4; }
+.primary:hover:not(:disabled) { background: #95231e; box-shadow: none; }
+.outline { background: var(--pixel-paper); color: var(--pixel-ink); }
+.primary:hover:not(:disabled), .outline:hover:not(:disabled) { transform: none; box-shadow: none; }
+.primary:active:not(:disabled), .outline:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+.form-stack input, .form-stack textarea, .public-id-input, .diary-from > input, .recipient-lock { background: #fffdf4; border: 1px solid #74614e; }
+.public-id-input input { border: 0; }
+.diary-book-area { background: var(--pixel-blue); border: 1px solid var(--pixel-ink); box-shadow: 5px 5px 0 #624b3a33; }
+.diary-book { background: #8f3f31; box-shadow: inset 10px 0 #65342b, 5px 5px 0 #583b3355; }
+.public-album { background: repeating-linear-gradient(#fff8e8 0 29px, #eee2cc 30px 31px); border: 1px solid var(--pixel-ink); }
+.public-tile, .manager-tile { background: var(--pixel-pink); border: 1px solid var(--pixel-ink); box-shadow: 2px 2px 0 #31241d20; }
+.public-tile:nth-child(4n+2), .manager-tile:nth-child(4n+2) { background: var(--pixel-yellow); }
+.public-tile:nth-child(4n+3), .manager-tile:nth-child(4n+3) { background: #efcb9d; }
+.public-tile:nth-child(4n), .manager-tile:nth-child(4n) { background: var(--pixel-green); }
+.message-row:nth-child(4n+1) .message-thumbnail { background: var(--pixel-pink); }
+.message-row:nth-child(4n+2) .message-thumbnail { background: var(--pixel-yellow); }
+.message-row:nth-child(4n+3) .message-thumbnail { background: var(--pixel-blue); }
+.message-row:nth-child(4n) .message-thumbnail { background: var(--pixel-green); }
+.send-mode-card, .send-mode-card:nth-child(2) { background: var(--pixel-yellow); border: 1px solid var(--pixel-ink); box-shadow: 3px 3px 0 #8f795f66; }
+.send-mode-card:nth-child(2) { background: var(--pixel-pink); }
+.profile-banner { background: var(--pixel-yellow); }
+.diary-cover-screen { background: var(--pixel-cream); }
+.cover-book { background: #866050; border-color: #a88269; }
+@media (min-width: 701px) {
+  .sidebar { background: #f8ebcf; border-color: var(--pixel-ink); }
+  .topbar, .mobile-nav { background: var(--pixel-paper); border-color: var(--pixel-ink); }
+  .side-nav a.active { background: var(--pixel-yellow); border-color: var(--pixel-ink); box-shadow: none; }
+  .side-note { background: var(--pixel-blue); border: 1px solid var(--pixel-ink); box-shadow: 3px 3px 0 #b72b2466; }
+  .workspace:has(.diary-view) .main-shell { background: var(--pixel-blue); }
+  .workspace:has(.letter-detail) .main-shell { background: var(--pixel-pink); }
+}
+@media (max-width: 700px) {
+  .mobile-nav { background: var(--pixel-paper); border-color: var(--pixel-ink); }
+  .workspace:has(.diary-view) .main-shell { background: var(--pixel-blue); }
+  .workspace:has(.letter-detail) .main-shell { background: var(--pixel-pink); }
+  .auth-card { box-shadow: 3px 3px 0 #aa876b66; }
+}
+#root:has(> .diary-view) { min-height: 100vh; background: var(--pixel-blue); }
+#root:has(> .diary-view .diary-cover-screen) { background: var(--pixel-cream); }
+
+/* The writing flow and both views of a diary share the same visual setting. */
+.workspace:has(.write-screen) .main-shell,
+#root:has(> .public-write-screen) { background: var(--pixel-pink); }
+#root:has(> .public-write-screen) { min-height: 100vh; }
+.workspace .diary-view,
+#root > .diary-view { max-width: 940px; margin-left: auto; margin-right: auto; }
+.diary-view .diary-profile-header h1 { color: var(--pixel-ink); }
+.diary-view .diary-profile-header p { color: var(--pixel-ink); }
+.diary-view .diary-book-area { background: var(--pixel-blue); }
+.diary-view .public-album { background-color: var(--pixel-paper); }
+.album-edit-dialog { max-height: min(85vh, 720px); overflow-y: auto; }
+.album-edit-dialog p { overflow-wrap: anywhere; }
+.album-edit-options { margin: 20px 0; padding: 0; border: 0; }
+.album-edit-options legend { color: var(--pixel-ink); font-size: 13px; font-weight: 700; }
+.album-edit-order { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+.album-edit-order .outline { min-height: 40px; padding: 8px 14px; }
+.memory-dialog-actions { display: flex; align-items: center; gap: 12px; }
+.memory-edit { min-height: 36px; padding: 7px 14px; font-size: 12px; }
+.memory-close { min-width: 36px; min-height: 36px; line-height: 1; }
+@media (max-width: 700px) {
+  .diary-view .diary-profile-header { padding-top: 8px; }
+}
+
+/* Keep the note and its edit action independently clickable. */
+.public-tile-wrap, .manager-tile-wrap { position: relative; min-width: 0; }
+.public-tile-wrap .public-tile, .manager-tile-wrap .manager-tile { display: flex; width: 100%; height: 100%; }
+.manager-tile-wrap .manager-tile { display: block; }
+.diary-tile-edit { position: absolute; z-index: 2; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.diary-tile-edit-icon { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #fff9ebe8; color: #593d31; font: 700 18px/1 sans-serif; letter-spacing: 1px; transition: background .15s; }
+.diary-tile-edit:hover .diary-tile-edit-icon { background: #fff9eb; }
+.diary-tile-edit:focus-visible { outline: 3px solid #2e5b84; outline-offset: 2px; }
+.diary-tile-edit:disabled { opacity: .6; cursor: wait; }
+.manager-tile-wrap .manager-number { left: 4px; right: auto; }
+.public-tile-wrap:nth-child(4n+2) .public-tile, .manager-tile-wrap:nth-child(4n+2) .manager-tile { background: var(--pixel-yellow); }
+.public-tile-wrap:nth-child(4n+3) .public-tile, .manager-tile-wrap:nth-child(4n+3) .manager-tile { background: #efcb9d; }
+.public-tile-wrap:nth-child(4n) .public-tile, .manager-tile-wrap:nth-child(4n) .manager-tile { background: var(--pixel-green); }
+@media (min-width: 701px) {
+  .public-tile-wrap:nth-child(2) .public-tile { transform: rotate(1deg); }
+  .public-tile-wrap:nth-child(3) .public-tile { transform: rotate(-1deg); }
+}
+
+/* A quiet, readable diary page for the expanded note. */
+.memory-dialog { width: min(460px, calc(100% - 32px)); max-height: min(85dvh, 760px); padding: 0; overflow: auto; border: 1px solid #715947; border-radius: 4px; background: #fff9ec; }
+.memory-dialog-header { position: sticky; top: 0; z-index: 1; padding: 15px 20px; border-bottom: 1px solid #e6d5bc; background: #fff9ec; }
+.memory-dialog-header .eyebrow { font-size: 10px; letter-spacing: .14em; }
+.memory-close { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: #715947; font-size: 26px; cursor: pointer; }
+.memory-close:focus-visible { outline: 2px solid #715947; outline-offset: 2px; }
+.memory-dialog-content { padding: 24px 28px 30px; }
+.memory-date { display: block; margin-bottom: 20px; color: #8c7562; font-size: 11px; letter-spacing: .04em; }
+.memory-photo { display: flex; justify-content: center; padding: 7px; border: 1px solid #e4d6c0; background: #fffdf7; }
+.memory-dialog .memory-photo img { width: 100%; max-height: 42vh; object-fit: contain; }
+.memory-dialog .memory-message { margin: 0; color: #443529; font-size: 15px; line-height: 1.95; }
+.memory-photo + .memory-message { margin-top: 24px; }
+.memory-dialog .memory-sender { display: block; margin-top: 24px; text-align: right; letter-spacing: .04em; }
+@media (max-width: 480px) { .memory-dialog-content { padding: 20px 20px 26px; } .memory-dialog-header { padding: 11px 16px; } }
+
+/* Album tiles let the photo or message take the entire page cell. */
+.public-tile-wrap .public-tile, .manager-tile-wrap .manager-tile { display: flex; align-items: center; justify-content: center; width: 100%; height: auto; min-height: 0; aspect-ratio: 1; padding: 0; overflow: hidden; border: 1px solid #dfcdb7; border-radius: 2px; background: transparent; box-shadow: none; transform: none; }
+.public-tile-wrap:nth-child(n) .public-tile, .manager-tile-wrap:nth-child(n) .manager-tile { background: transparent; transform: none; }
+.public-tile-wrap .album-tile-image, .manager-tile-wrap .album-tile-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+.public-tile-wrap .album-tile-text, .manager-tile-wrap .album-tile-text { display: -webkit-box; margin: 0; padding: 24px; overflow: hidden; color: #443529; font-size: 14px; line-height: 1.7; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
+@media (max-width: 480px) { .public-tile-wrap .album-tile-text, .manager-tile-wrap .album-tile-text { padding: 14px; font-size: 12px; line-height: 1.6; -webkit-line-clamp: 4; } }
+
+/* Give each space its own background while keeping the diary page neutral. */
+.workspace:has(.message-list-screen) .main-shell { background: var(--pixel-blue); }
+#root:has(> .shared-album), .workspace:has(.diary-view) .main-shell { background: var(--pixel-cream); }
+.diary-view .diary-book-area { background: var(--pixel-cream); }
