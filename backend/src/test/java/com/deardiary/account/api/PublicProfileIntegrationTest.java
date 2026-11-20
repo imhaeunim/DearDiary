@@ -106,7 +106,7 @@ class PublicProfileIntegrationTest {
 		var sender = signUp.signUp(new SignUpCommand("pubsender", "password123", "발신자", "01011110001"));
 		var recipient = signUp.signUp(new SignUpCommand("pubreceiver", "password123", "수신자", "01011110002"));
 		mvc.perform(put("/api/me/public-id").with(authentication(user(recipient.id()))).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"@HelloUser\"}"))
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"HelloUser\"}"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hellouser"));
 		mvc.perform(get("/api/profiles/hellouser"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("수신자"))
@@ -133,18 +133,21 @@ class PublicProfileIntegrationTest {
 	}
 
 	@Test
-	void legacyPublicIdsRemainFindableAndNewIdsMustUseEnglishLetters() throws Exception {
+	void publicIdsSupportDigitsAndSafePunctuation() throws Exception {
 		var account = signUp.signUp(new SignUpCommand("legacyiduser", "password123", "기존 사용자", null));
 		jdbc.sql("UPDATE app.users SET public_id = 'legacy.id123' WHERE id = :id").param("id", account.id()).update();
 		mvc.perform(get("/api/profiles/legacy.id123"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("기존 사용자"))
 			.andExpect(jsonPath("$.acceptsMessages").value(true));
-		for (String invalid : List.of("hello1", "hello.user", "안녕하세요")) {
+		mvc.perform(put("/api/me/public-id").with(authentication(user(account.id()))).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"hello_123.test\"}"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.publicId").value("hello_123.test"));
+		for (String invalid : List.of("@hello", "hello@user", "안녕하세요")) {
 			mvc.perform(put("/api/me/public-id").with(authentication(user(account.id()))).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"publicId\":\"" + invalid + "\"}"))
 				.andExpect(status().isBadRequest());
 		}
-		mvc.perform(get("/api/profiles/legacy.id123")).andExpect(status().isOk());
+		mvc.perform(get("/api/profiles/hello_123.test")).andExpect(status().isOk());
 	}
 
 	@Test

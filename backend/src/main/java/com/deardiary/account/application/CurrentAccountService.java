@@ -49,9 +49,8 @@ public class CurrentAccountService {
 	}
 
 	public static String normalizeNewPublicId(String input) {
-		if (input != null && input.startsWith("@")) input = input.substring(1);
-		if (input == null || !input.matches("^[A-Za-z]{4,30}$")) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Public ID must contain only English letters");
+		if (input == null || !input.matches("^[A-Za-z0-9][A-Za-z0-9._-]{3,29}$")) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid public ID");
 		}
 		return input.toLowerCase(Locale.ROOT);
 	}

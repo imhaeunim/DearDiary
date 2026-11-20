@@ -81,6 +81,17 @@ public class SignUpService {
 	}
 
 	@Transactional(readOnly = true)
+	public boolean loginIdAvailable(String loginId) {
+		if (loginId == null || !loginId.matches("^[A-Za-z0-9][A-Za-z0-9._-]{3,29}$")) throw new InvalidSignUpException("Invalid login ID");
+		return !repository.loginIdExists(loginId.toLowerCase(Locale.ROOT));
+	}
+
+	@Transactional(readOnly = true)
+	public boolean publicIdAvailable(String publicId) {
+		return !repository.publicIdExists(CurrentAccountService.normalizeNewPublicId(publicId));
+	}
+
+	@Transactional(readOnly = true)
 	public String suggestPublicId() {
 		String candidate;
 		do {

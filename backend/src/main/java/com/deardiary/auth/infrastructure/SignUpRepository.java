@@ -30,6 +30,7 @@ public class SignUpRepository {
 	}
 
 	public boolean publicIdExists(String publicId) { return users.existsByPublicId(publicId); }
+	public boolean loginIdExists(String loginId) { return credentials.findByLoginId(loginId).isPresent(); }
 
 	public void createCredentials(UUID userId, String loginId, String passwordHash) {
 		credentials.saveAndFlush(new PasswordCredentialEntity(userId, loginId, passwordHash));

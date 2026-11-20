@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -48,6 +49,15 @@ class SignUpController {
 		return new Suggestion(signUpService.suggestPublicId());
 	}
 
+	@GetMapping("/availability")
+	Availability availability(@RequestParam String type, @RequestParam String value) {
+		return new Availability(switch (type) {
+			case "loginId" -> signUpService.loginIdAvailable(value);
+			case "publicId" -> signUpService.publicIdAvailable(value);
+			default -> throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST);
+		});
+	}
+
 	record Request(
 		@NotBlank
 		@Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9._-]{3,29}$")
@@ -59,7 +69,7 @@ class SignUpController {
 		@Size(max = 30)
 		String nickname,
 		@NotBlank
-		@Pattern(regexp = "^[A-Za-z]{4,30}$")
+		@Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9._-]{3,29}$")
 		String publicId,
 		@Null
 		String phoneNumber
@@ -67,6 +77,7 @@ class SignUpController {
 	}
 
 	record Suggestion(String publicId) {}
+	record Availability(boolean available) {}
 
 	record Response(UUID id, String loginId, String nickname, String role) {
 
