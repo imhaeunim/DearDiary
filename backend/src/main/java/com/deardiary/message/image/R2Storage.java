@@ -1,6 +1,7 @@
 package com.deardiary.message.image;
 
 import java.net.URI;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import software.amazon.awssdk.services.s3.S3Configuration;
 @Component
 public class R2Storage {
 	private final String endpoint, bucket, accessKey, secretKey, prefix;
+	private S3Client s3Client;
 	public R2Storage(@Value("${R2_ENDPOINT:}") String endpoint, @Value("${R2_BUCKET:}") String bucket,
 		@Value("${R2_ACCESS_KEY_ID:}") String accessKey, @Value("${R2_SECRET_ACCESS_KEY:}") String secretKey,
 		@Value("${R2_PREFIX:letter/}") String prefix) {
@@ -22,22 +24,28 @@ public class R2Storage {
 		this.prefix = prefix.endsWith("/") ? prefix : prefix + "/";
 	}
 	public String key(java.util.UUID id) { return prefix + id; }
-	private S3Client client() {
+	private synchronized S3Client client() {
+		if (s3Client != null) return s3Client;
 		if (endpoint.isBlank() || bucket.isBlank() || accessKey.isBlank() || secretKey.isBlank())
 			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image storage is not configured");
 		URI uri = URI.create(endpoint);
 		if (!"https".equalsIgnoreCase(uri.getScheme())) throw new IllegalStateException("R2 endpoint must use HTTPS");
-		return S3Client.builder().endpointOverride(uri).region(Region.of("auto"))
+		s3Client = S3Client.builder().endpointOverride(uri).region(Region.of("auto"))
 			.credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)))
 			.serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).chunkedEncodingEnabled(false).build()).build();
+		return s3Client;
 	}
 	public void put(String key, byte[] bytes, String contentType) {
-		try (var client = client()) { client.putObject(b -> b.bucket(bucket).key(key).contentType(contentType), RequestBody.fromBytes(bytes)); }
+		client().putObject(b -> b.bucket(bucket).key(key).contentType(contentType), RequestBody.fromBytes(bytes));
 	}
 	public byte[] get(String key) {
-		try (var client = client()) { return client.getObjectAsBytes(b -> b.bucket(bucket).key(key)).asByteArray(); }
+		return client().getObjectAsBytes(b -> b.bucket(bucket).key(key)).asByteArray();
 	}
 	public void delete(String key) {
-		try (var client = client()) { client.deleteObject(b -> b.bucket(bucket).key(key)); }
+		client().deleteObject(b -> b.bucket(bucket).key(key));
+	}
+	@PreDestroy
+	public synchronized void close() {
+		if (s3Client != null) s3Client.close();
 	}
 }
