@@ -30,7 +30,7 @@ async function api<T>(path: string, options: { method?: string; body?: unknown; 
   return text ? JSON.parse(text) as T : undefined as T
 }
 async function waitForBackend(signal: AbortSignal) {
-  const deadline = Date.now() + 120_000
+  const deadline = Date.now() + 300_000
   while (!signal.aborted && Date.now() < deadline) {
     try {
       const response = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) })
@@ -340,7 +340,7 @@ function App() {
   }, [account, location.search, navigate])
   async function logout() { await api('/api/logout', { method: 'POST' }); setAccount(null); navigate('/', { replace: true }) }
   if (connectionError) return <div className="app-loading"><div>Dear Diary<span>.</span></div><p role="alert">{connectionError}</p><button className="outline" onClick={() => setConnectionAttempt(value => value + 1)}>다시 연결</button></div>
-  if (checking) return <div className="app-loading"><div>Dear Diary<span>.</span></div><p role="status">{slowConnection ? '서버를 준비하고 있어요. 오랜만에 방문하면 1분 정도 걸릴 수 있어요.' : '연결하는 중이에요.'}</p></div>
+  if (checking) return <div className="app-loading"><div>Dear Diary<span>.</span></div><p role="status">{slowConnection ? '서버를 준비하고 있어요. 오랜만에 방문하면 몇 분 걸릴 수 있어요.' : '연결하는 중이에요.'}</p></div>
   if (location.pathname.startsWith('/p/')) return <Routes><Route path="/p/:publicId" element={<PublicAlbum viewer={account}/>}/><Route path="/p/:publicId/write" element={<PublicWrite account={account}/>}/></Routes>
   if (!account) return <>{connectionError && <div className="connection-alert" role="alert">{connectionError}</div>}<Auth onLogin={refresh}/></>
   return <Shell account={account} onLogout={logout}><Routes><Route path="/" element={<PublicAlbum owner={account}/>}/><Route path="/inbox" element={<MessageList key="inbox" type="inbox"/>}/><Route path="/inbox/:id" element={<Detail/>}/><Route path="/outbox" element={<MessageList key="sent" type="sent"/>}/><Route path="/write" element={<Write account={account}/>}/><Route path="/sent" element={<SentConfirmation account={account}/>}/><Route path="/album" element={<AlbumManager account={account}/>}/><Route path="/profile" element={<Profile account={account} onRefresh={refresh}/>}/><Route path="/blocks" element={<Blocks/>}/><Route path="*" element={<Empty title="페이지를 찾을 수 없어요" description="주소를 확인해 주세요."/>}/></Routes></Shell>
