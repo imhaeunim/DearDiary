@@ -12,7 +12,8 @@ function isProxyPath(pathname: string): boolean {
 
 async function proxy(request: Request, env: Env): Promise<Response> {
   const incomingUrl = new URL(request.url)
-  const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, env.BACKEND_ORIGIN)
+  const upstreamPath = incomingUrl.pathname === '/api/health' ? '/actuator/health' : incomingUrl.pathname
+  const upstreamUrl = new URL(upstreamPath + incomingUrl.search, env.BACKEND_ORIGIN)
   const headers = new Headers(request.headers)
 
   headers.delete('forwarded')
@@ -42,6 +43,10 @@ async function proxy(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url)
+
+    if (url.pathname === '/api/health' && request.method !== 'GET') {
+      return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET' } })
+    }
 
     if (isProxyPath(url.pathname)) {
       return proxy(request, env)

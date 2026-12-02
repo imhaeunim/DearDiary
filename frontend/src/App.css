@@ -130,3 +130,6 @@
 }
 
 .logout-error{margin:12px 7% 0;color:#a14336;font-size:12px}
+
+.app-loading { text-align: center; padding: 24px; }
+.app-loading p { max-width: 320px; margin: 16px auto 0; font: 13px/1.7 sans-serif; color: #716b63; }

@@ -29,6 +29,24 @@ async function api<T>(path: string, options: { method?: string; body?: unknown; 
   const text = await response.text()
   return text ? JSON.parse(text) as T : undefined as T
 }
+async function waitForBackend(signal: AbortSignal) {
+  const deadline = Date.now() + 120_000
+  while (!signal.aborted && Date.now() < deadline) {
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) })
+      if (response.ok) return
+    } catch (error) {
+      if (signal.aborted) throw error
+    }
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, 3000)
+      function onAbort() { window.clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')) }
+      if (signal.aborted) onAbort()
+      else signal.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+  throw new Error('서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.')
+}
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : '연결하지 못했어요. 잠시 후 다시 시도해 주세요.' }
 function date(value: string) { return new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(value)) }
 function Icon({ name, size = 19 }: { name: string; size?: number }) {
@@ -304,8 +322,16 @@ function AlbumManagerContent({ account }: { account: Account }) {
 function App() {
   const location = useLocation(); const navigate = useNavigate()
   const [account, setAccount] = useState<Account | null>(null); const [checking, setChecking] = useState(true); const [connectionError, setConnectionError] = useState('')
+  const [slowConnection, setSlowConnection] = useState(false)
+  useEffect(() => { if (!checking) return; const timer = window.setTimeout(() => setSlowConnection(true), 5000); return () => window.clearTimeout(timer) }, [checking])
   const refresh = useCallback(async () => { const current = await api<Account>('/api/me'); setAccount(current); setConnectionError('') }, [])
-  useEffect(() => { api<Account>('/api/me').then(current => setAccount(current)).catch(err => { if (!(err instanceof ApiError) || err.status !== 401) setConnectionError('서버에 연결할 수 없어요. 백엔드가 실행 중인지 확인해 주세요.') }).finally(() => setChecking(false)) }, [])
+  const [connectionAttempt, setConnectionAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setChecking(true); setConnectionError(''); setSlowConnection(false)
+    waitForBackend(controller.signal).then(() => api<Account>('/api/me')).then(current => { if (!controller.signal.aborted) setAccount(current) }).catch(err => { if (!controller.signal.aborted && (!(err instanceof ApiError) || err.status !== 401)) setConnectionError('서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.') }).finally(() => { if (!controller.signal.aborted) setChecking(false) })
+    return () => controller.abort()
+  }, [connectionAttempt])
   useEffect(() => {
     if (!account || new URLSearchParams(location.search).get('kakao') !== 'success') return
     let next = '/'
@@ -313,8 +339,9 @@ function App() {
     navigate(next, { replace: true })
   }, [account, location.search, navigate])
   async function logout() { await api('/api/logout', { method: 'POST' }); setAccount(null); navigate('/', { replace: true }) }
+  if (connectionError) return <div className="app-loading"><div>Dear Diary<span>.</span></div><p role="alert">{connectionError}</p><button className="outline" onClick={() => setConnectionAttempt(value => value + 1)}>다시 연결</button></div>
+  if (checking) return <div className="app-loading"><div>Dear Diary<span>.</span></div><p role="status">{slowConnection ? '서버를 준비하고 있어요. 오랜만에 방문하면 1분 정도 걸릴 수 있어요.' : '연결하는 중이에요.'}</p></div>
   if (location.pathname.startsWith('/p/')) return <Routes><Route path="/p/:publicId" element={<PublicAlbum viewer={account}/>}/><Route path="/p/:publicId/write" element={<PublicWrite account={account}/>}/></Routes>
-  if (checking) return <div className="app-loading">Dear Diary<span>.</span></div>
   if (!account) return <>{connectionError && <div className="connection-alert" role="alert">{connectionError}</div>}<Auth onLogin={refresh}/></>
   return <Shell account={account} onLogout={logout}><Routes><Route path="/" element={<PublicAlbum owner={account}/>}/><Route path="/inbox" element={<MessageList key="inbox" type="inbox"/>}/><Route path="/inbox/:id" element={<Detail/>}/><Route path="/outbox" element={<MessageList key="sent" type="sent"/>}/><Route path="/write" element={<Write account={account}/>}/><Route path="/sent" element={<SentConfirmation account={account}/>}/><Route path="/album" element={<AlbumManager account={account}/>}/><Route path="/profile" element={<Profile account={account} onRefresh={refresh}/>}/><Route path="/blocks" element={<Blocks/>}/><Route path="*" element={<Empty title="페이지를 찾을 수 없어요" description="주소를 확인해 주세요."/>}/></Routes></Shell>
 }
